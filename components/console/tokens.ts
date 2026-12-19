@@ -48,30 +48,30 @@
 /* ── Surface ladder, dark → light ────────────────────────────────────────── */
 
 /** Top bar + sidebar. The landing page ground, so the brand carries over. */
-export const CHROME = 'bg-[#08090a]'
+export const CHROME = 'bg-[var(--bkn-chrome)]'
 /** The lit work surface every page renders on. */
-export const CANVAS = 'bg-[#0c0d0f]'
+export const CANVAS = 'bg-[var(--bkn-canvas)]'
 /** A list rail or side column inside an instrument, one step down. */
-export const RAIL = 'bg-[#0a0b0d]'
+export const RAIL = 'bg-[var(--bkn-rail)]'
 /** Sunken: inputs, code blocks, read-only values. Same as the chrome. */
-export const WELL = 'bg-[#08090a]'
+export const WELL = 'bg-[var(--bkn-well)]'
 /** A grouped panel inside the canvas. Used sparingly: most groups are hairlines. */
-export const PLATE = 'bg-[#0f1012]'
+export const PLATE = 'bg-[var(--bkn-plate)]'
 /** Sticky table headers and pinned gutters. */
-export const GRID_HEAD = 'bg-[#0e0f11]'
+export const GRID_HEAD = 'bg-[var(--bkn-grid-head)]'
 /** Row hover, opaque so sticky cells can match it. */
-export const ROW_HOVER = 'bg-[#121316]'
+export const ROW_HOVER = 'bg-[var(--bkn-row-hover)]'
 /** Menus, popovers, dialogs. */
-export const RAISE = 'bg-[#141518]'
+export const RAISE = 'bg-[var(--bkn-raise)]'
 
 /* ── Hairlines: three jobs, three weights ─────────────────────────────────── */
 
 /** Divides items inside one group. */
-export const RULE = 'border-white/[0.06]'
+export const RULE = 'border-[var(--bkn-rule)]'
 /** The outline of an actual object: a panel, an input, a card. */
-export const EDGE = 'border-white/[0.08]'
+export const EDGE = 'border-[var(--bkn-edge)]'
 /** A hovered or emphasised outline. */
-export const EDGE_STRONG = 'border-white/[0.13]'
+export const EDGE_STRONG = 'border-[var(--bkn-edge-strong)]'
 
 /* ── Elevation ────────────────────────────────────────────────────────────── */
 
@@ -80,8 +80,7 @@ export const EDGE_STRONG = 'border-white/[0.13]'
  * shadows for ambient and direct light, and a one-pixel top highlight so the
  * layer reads as lit from above like the canvas it floats over.
  */
-export const FLOAT =
-  'shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_2px_8px_-2px_rgba(0,0,0,0.5),0_24px_64px_-16px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.05)]'
+export const FLOAT = 'shadow-[var(--bkn-float)]'
 
 /* ── Shape lock ───────────────────────────────────────────────────────────── */
 /*   canvas 14 · panels and cards 10 · controls 7 · tags 5 · avatars round   */
@@ -97,17 +96,17 @@ export const R_TAG = 'rounded-[5px]'
  * Page title on document surfaces: white and lighter than the old 22px
  * semibold, so the console speaks in the site's voice (2026-11-16).
  */
-export const T_PAGE = 'text-[28px] font-normal leading-[34px] tracking-[-0.03em] text-white'
+export const T_PAGE = 'text-[28px] font-normal leading-[34px] tracking-[-0.03em] text-[var(--bkn-text-1)]'
 /** The sentence under a page title. */
-export const T_LEDE = 'text-[14px] leading-[22px] tracking-[-0.006em] text-zinc-400'
+export const T_LEDE = 'text-[14px] leading-[22px] tracking-[-0.006em] text-[var(--bkn-text-3)]'
 /** A section heading inside a page. It sits above its panel, never inside a box header. */
-export const T_SECTION = 'text-[16px] font-medium leading-[24px] tracking-[-0.012em] text-white'
+export const T_SECTION = 'text-[16px] font-medium leading-[24px] tracking-[-0.012em] text-[var(--bkn-text-1)]'
 /** A row or card heading. */
-export const T_HEADING = 'text-[13px] font-medium leading-[20px] tracking-[-0.006em] text-zinc-100'
+export const T_HEADING = 'text-[13px] font-medium leading-[20px] tracking-[-0.006em] text-[var(--bkn-text-head)]'
 /** Default UI text. */
-export const T_BODY = 'text-[13px] leading-[20px] text-zinc-300'
+export const T_BODY = 'text-[13px] leading-[20px] text-[var(--bkn-text-2)]'
 /** Secondary copy under a heading. */
-export const T_MUTED = 'text-[13px] leading-[20px] text-zinc-400'
+export const T_MUTED = 'text-[13px] leading-[20px] text-[var(--bkn-text-3)]'
 /** Meta, captions, table column names, helper text. */
 export const T_META = 'text-[12px] leading-[16px] text-faint'
 /** The faint text colour alone (rule 5), for meta set at another size. */
@@ -128,6 +127,6 @@ export const PAGE_GUTTER = 'px-4 sm:px-6 lg:px-8'
 
 /** One focus treatment for every control in the console: white, as on backenly.com. */
 export const FOCUS =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0c0d0f]'
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--bkn-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bkn-canvas)]'
 /** Focus for controls that sit flush in a row, where an offset would clip. */
-export const FOCUS_INSET = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70'
+export const FOCUS_INSET = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--bkn-focus-ring)]'

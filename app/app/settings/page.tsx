@@ -20,8 +20,9 @@ import {
   LogOut, Mail, Lock, Trash2, HelpCircle, Key, Check, X,
   User, Shield, AlertTriangle, Lightbulb, Smartphone,
   Activity, Calendar, FolderKanban, Loader2, Copy, ShieldCheck, ShieldAlert,
-  Send, ArrowUpRight, CheckCircle2, LifeBuoy, Bell,
+  Send, ArrowUpRight, CheckCircle2, LifeBuoy, Bell, Sun, Moon, Monitor,
 } from 'lucide-react'
+import { useTheme, type ThemePreference } from '@/lib/theme/theme-provider'
 import { OrgShell } from '@/components/shell/OrgShell'
 import {
   KitCard, KitCardHeader, KitCardBody, KitButton,
@@ -351,16 +352,19 @@ export default function SettingsPage() {
         ) : (
           <>
             {activeSection === 'profile' && (
-              <ProfileSection
-                user={user}
-                planLabel={CLOUD_CONTROL_PLANE ? planName ?? planLabelFor(user?.tier) : null}
-                editingName={editingName}
-                setEditingName={setEditingName}
-                newName={newName}
-                setNewName={setNewName}
-                savingName={savingName}
-                onSaveName={handleSaveName}
-              />
+              <>
+                <ProfileSection
+                  user={user}
+                  planLabel={CLOUD_CONTROL_PLANE ? planName ?? planLabelFor(user?.tier) : null}
+                  editingName={editingName}
+                  setEditingName={setEditingName}
+                  newName={newName}
+                  setNewName={setNewName}
+                  savingName={savingName}
+                  onSaveName={handleSaveName}
+                />
+                <AppearanceSection />
+              </>
             )}
 
             {activeSection === 'security' && (
@@ -1164,5 +1168,51 @@ function GitHubIcon() {
     <svg className="h-4 w-4 text-white" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
       <path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.9 0 3.2.9.8 1.3 1.9 1.3 3.1 0 4.6-2.8 5.7-5.5 6 .5.4.9 1.2.9 2.3v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z"/>
     </svg>
+  )
+}
+
+function AppearanceSection() {
+  const { preference, setPreference } = useTheme()
+  const options: Array<{ id: ThemePreference; label: string; hint: string; icon: typeof Sun }> = [
+    { id: 'dark', label: 'Dark', hint: 'Near-black chrome & lit canvas', icon: Moon },
+    { id: 'light', label: 'Light', hint: 'Cool alabaster chrome & crisp white canvas', icon: Sun },
+    { id: 'system', label: 'System', hint: 'Match your OS appearance', icon: Monitor },
+  ]
+
+  return (
+    <KitCard>
+      <KitCardHeader
+        title="Appearance"
+        description="Choose how Backenly Console looks on this device."
+      />
+      <KitCardBody>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {options.map(({ id, label, hint, icon: Icon }) => {
+            const active = preference === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setPreference(id)}
+                className={`flex flex-col items-start gap-1.5 rounded-[10px] border p-3.5 text-left transition ${
+                  active
+                    ? 'border-violet-500/60 bg-violet-500/[0.08]'
+                    : 'border-[var(--bkn-edge)] bg-[var(--bkn-plate)] hover:border-[var(--bkn-edge-strong)]'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-[13px] font-medium text-[var(--bkn-text-1)]">
+                    <Icon className="h-4 w-4" strokeWidth={1.75} />
+                    {label}
+                  </span>
+                  {active && <Check className="h-3.5 w-3.5 text-violet-400" />}
+                </div>
+                <span className="text-[12px] text-[var(--bkn-text-3)]">{hint}</span>
+              </button>
+            )
+          })}
+        </div>
+      </KitCardBody>
+    </KitCard>
   )
 }

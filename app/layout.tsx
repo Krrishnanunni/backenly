@@ -11,6 +11,7 @@ import { CloudAnalyticsMount } from '@cloud/analytics-mount'
 import { CLOUD_CONTROL_PLANE } from '@cloud/control-plane'
 import { ConsentGate } from '@/components/site/ConsentGate'
 import { CookieConsent } from '@/components/site/CookieConsent'
+import { THEME_INIT_SCRIPT, ThemeProvider } from '@/lib/theme/theme-provider'
 import { ErrorBoundaryWrapper } from './error-boundary-wrapper'
 import { safeJsonLd } from '@/lib/security/safe-jsonld'
 import { OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo/metadata'
@@ -19,8 +20,11 @@ import { graph, organizationNode, websiteNode } from '@/lib/seo/schema'
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#000000',
-  colorScheme: 'dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#08090a' },
+    { media: '(prefers-color-scheme: light)', color: '#f6f7f9' },
+  ],
+  colorScheme: 'dark light',
 }
 
 /**
@@ -94,9 +98,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
-        {/* Tell the browser this page is intentionally dark-themed so it
-            doesn't auto-invert form controls or "fix" white surfaces. */}
-        <meta name="color-scheme" content="dark" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Tell the browser the active theme so form controls match without auto-inverting. */}
+        <meta name="color-scheme" content="dark light" />
         {/* Lock Dark Reader / similar extensions out — they invert white
             CTAs to dark and break the brand. */}
         <meta name="darkreader-lock" />
@@ -108,16 +112,18 @@ export default function RootLayout({
         />
       </head>
       <body className="overflow-x-hidden bg-black antialiased">
-        {/* Analytics load only after a visitor allows them (lib/consent.ts); the card and
-            the preferences dialog exist only where analytics do, on Backenly Cloud. */}
-        <ConsentGate>
-          <CloudAnalyticsMount />
-        </ConsentGate>
-        {CLOUD_CONTROL_PLANE && <CookieConsent />}
-        <ErrorBoundaryWrapper>
-          {children}
-          <CommandPalette />
-        </ErrorBoundaryWrapper>
+        <ThemeProvider>
+          {/* Analytics load only after a visitor allows them (lib/consent.ts); the card and
+              the preferences dialog exist only where analytics do, on Backenly Cloud. */}
+          <ConsentGate>
+            <CloudAnalyticsMount />
+          </ConsentGate>
+          {CLOUD_CONTROL_PLANE && <CookieConsent />}
+          <ErrorBoundaryWrapper>
+            {children}
+            <CommandPalette />
+          </ErrorBoundaryWrapper>
+        </ThemeProvider>
       </body>
     </html>
   )

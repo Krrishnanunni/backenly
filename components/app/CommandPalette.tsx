@@ -38,7 +38,11 @@ import {
   MessageSquare,
   CornerDownLeft,
   Compass,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react'
+import { useTheme } from '@/lib/theme/theme-provider'
 // motion/react, as the site uses: the root layout imports this palette on every page, so framer-motion here put a
 // second copy of the animation library on the landing (review of 2026-11-27). Same API for what this file uses.
 import { motion, AnimatePresence } from 'motion/react'
@@ -73,6 +77,7 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const toggleAssistant = useAssistantStore((s) => s.toggle)
+  const { resolved: resolvedTheme, setPreference: setThemePreference } = useTheme()
   const listId = useId()
 
   // Project in scope — from the URL when inside a project, else last visited.
@@ -161,8 +166,27 @@ export function CommandPalette() {
       { id: 'a-settings', label: 'Account settings', icon: Settings,     category: 'Account', action: go('/app/settings'), keywords: ['profile', 'password', 'email'] },
     ]
 
-    return [...project, ...assistant, ...introduction, ...account]
-  }, [base, inProject, pathname, router, toggleAssistant])
+    const appearance: Command[] = [
+      {
+        id: 'theme-toggle',
+        label: resolvedTheme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode',
+        icon: resolvedTheme === 'light' ? Moon : Sun,
+        category: 'Appearance',
+        action: () => setThemePreference(resolvedTheme === 'light' ? 'dark' : 'light'),
+        keywords: ['theme', 'light', 'dark', 'mode', 'appearance'],
+      },
+      {
+        id: 'theme-system',
+        label: 'Use System Theme',
+        icon: Monitor,
+        category: 'Appearance',
+        action: () => setThemePreference('system'),
+        keywords: ['theme', 'system', 'auto', 'appearance'],
+      },
+    ]
+
+    return [...project, ...assistant, ...introduction, ...account, ...appearance]
+  }, [base, inProject, pathname, resolvedTheme, router, setThemePreference, toggleAssistant])
 
   const filteredCommands = useMemo(() => {
     const q = search.trim().toLowerCase()

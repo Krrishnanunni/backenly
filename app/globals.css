@@ -126,6 +126,34 @@
 /* ─── Design System Foundation ─── Premium Dark Theme ─── */
 /* Palette: Black + White + Emerald (success only) */
 :root {
+  color-scheme: dark;
+
+  /* Console semantic surface & text tokens (dark default) */
+  --bkn-chrome: #08090a;
+  --bkn-canvas: #0c0d0f;
+  --bkn-rail: #0a0b0d;
+  --bkn-well: #08090a;
+  --bkn-plate: #0f1012;
+  --bkn-grid-head: #0e0f11;
+  --bkn-row-hover: #121316;
+  --bkn-raise: #141518;
+  --bkn-surface-alt: rgba(255, 255, 255, 0.035);
+  --bkn-surface-soft: rgba(255, 255, 255, 0.02);
+  --bkn-rule: rgba(255, 255, 255, 0.06);
+  --bkn-edge: rgba(255, 255, 255, 0.08);
+  --bkn-edge-strong: rgba(255, 255, 255, 0.13);
+  --bkn-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 8px -2px rgba(0, 0, 0, 0.5), 0 24px 64px -16px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --bkn-text-1: #ffffff;
+  --bkn-text-head: #f4f4f5;
+  --bkn-text-2: #d4d4d8;
+  --bkn-text-3: #a1a1aa;
+  --bkn-faint: #8b8b94;
+  --bkn-focus-ring: rgba(255, 255, 255, 0.7);
+  --bkn-accent-text: #c4b5fd;
+  --bkn-btn-primary-bg: #ffffff;
+  --bkn-btn-primary-fg: #09090b;
+  --bkn-btn-primary-hover: #e4e4e7;
+
   /* Core Backgrounds — lifted dark ladder (softened off pure-black; keeps a
      faint cool tint so surfaces read as Backenly, not neutral gray). */
   --bg-base: #101116;
@@ -170,6 +198,87 @@
   /* Layout */
   --max-width: 1440px;
   --content-padding: 24px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Cool-alabaster light palette */
+  --bkn-chrome: #f6f7f9;
+  --bkn-canvas: #ffffff;
+  --bkn-rail: #f1f3f6;
+  --bkn-well: #f1f3f6;
+  --bkn-plate: #f9fafb;
+  --bkn-grid-head: #f4f5f7;
+  --bkn-row-hover: #eef0f4;
+  --bkn-raise: #ffffff;
+  --bkn-surface-alt: rgba(15, 23, 42, 0.04);
+  --bkn-surface-soft: rgba(15, 23, 42, 0.025);
+  --bkn-rule: rgba(15, 23, 42, 0.07);
+  --bkn-edge: rgba(15, 23, 42, 0.11);
+  --bkn-edge-strong: rgba(15, 23, 42, 0.19);
+  --bkn-float: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 20px 48px -12px rgba(15, 23, 42, 0.14);
+  --bkn-text-1: #09090b;
+  --bkn-text-head: #18181b;
+  --bkn-text-2: #3f3f46;
+  --bkn-text-3: #52525b;
+  --bkn-faint: #63636e;
+  --bkn-focus-ring: rgba(24, 24, 27, 0.55);
+  --bkn-accent-text: #6d28d9;
+  --bkn-btn-primary-bg: #18181b;
+  --bkn-btn-primary-fg: #ffffff;
+  --bkn-btn-primary-hover: #27272a;
+
+  --bg-base: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f3f6;
+  --border-default: rgba(15, 23, 42, 0.09);
+  --border-subtle: rgba(15, 23, 42, 0.05);
+  --accent: #18181b;
+  --accent-hover: #27272a;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-tertiary: #71717a;
+  --text-muted: #a1a1aa;
+}
+
+/* Light-mode safety bridge for console surfaces that still use dark-first Tailwind zinc/white utilities */
+:root[data-theme='light'] .bkn-console-root {
+  background-color: var(--bkn-chrome);
+  color: var(--bkn-text-1);
+}
+:root[data-theme='light'] .bkn-console-root .text-white,
+:root[data-theme='light'] .bkn-console-root .text-zinc-50,
+:root[data-theme='light'] .bkn-console-root .text-zinc-100 {
+  color: var(--bkn-text-1);
+}
+:root[data-theme='light'] .bkn-console-root .text-zinc-200,
+:root[data-theme='light'] .bkn-console-root .text-zinc-300 {
+  color: var(--bkn-text-2);
+}
+:root[data-theme='light'] .bkn-console-root .text-zinc-400,
+:root[data-theme='light'] .bkn-console-root .text-zinc-500 {
+  color: var(--bkn-text-3);
+}
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.06\],
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.07\],
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.08\] {
+  border-color: var(--bkn-edge);
+}
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.1\],
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.12\],
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.14\] {
+  border-color: var(--bkn-edge-strong);
+}
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.02\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.03\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.04\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.05\] {
+  background-color: var(--bkn-surface-alt);
+}
+:root[data-theme='light'] .bkn-console-root .bg-zinc-900,
+:root[data-theme='light'] .bkn-console-root .bg-zinc-950 {
+  background-color: var(--bkn-well);
 }
 
 /* Base Styles */

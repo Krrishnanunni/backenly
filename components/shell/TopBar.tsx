@@ -33,7 +33,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition
 import Link from 'next/link'
 import { useParams, usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Cable, Check, ChevronsUpDown, FolderKanban, Inbox, MessageSquare, Plus, Search } from 'lucide-react'
+import { Cable, Check, ChevronsUpDown, FolderKanban, Inbox, MessageSquare, Moon, Plus, Search, Sun } from 'lucide-react'
+import { useTheme } from '@/lib/theme/theme-provider'
 import { useAssistantStore } from '@/lib/stores/use-assistant-store'
 import { CLOUD_CONTROL_PLANE } from '@cloud/control-plane'
 import { getProject, getProjects, PROJECT_CHANGED_EVENT, type Project } from '@/lib/api/projects'
@@ -444,8 +445,29 @@ export function TopBar() {
           <Kbd className="ml-0.5 hidden xl:inline-flex">⌘J</Kbd>
         </button>
 
+        <ThemeToggle />
         <AccountMenu />
       </div>
     </ConsoleBar>
+  )
+}
+
+function ThemeToggle() {
+  const { resolved, toggle } = useTheme()
+  const isLight = resolved === 'light'
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+      aria-label={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+      className={`${BUTTON_BASE} h-[32px] w-[32px] flex-shrink-0 text-[var(--bkn-text-3)] hover:bg-[var(--bkn-surface-alt)] hover:text-[var(--bkn-text-1)]`}
+    >
+      {isLight ? (
+        <Moon aria-hidden className="h-[15px] w-[15px]" strokeWidth={1.75} />
+      ) : (
+        <Sun aria-hidden className="h-[15px] w-[15px]" strokeWidth={1.75} />
+      )}
+    </button>
   )
 }

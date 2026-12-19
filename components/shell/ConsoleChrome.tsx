@@ -85,7 +85,7 @@ export function ConsoleFrame({
   }, [isMobileNavOpen, closeMobileNav])
 
   return (
-    <div className={`min-h-screen ${CHROME} text-zinc-100 [color-scheme:dark]`}>
+    <div className={`bkn-console-root min-h-screen ${CHROME} text-[var(--bkn-text-1)]`}>
       <a
         href="#console-main"
         className="sr-only z-[60] rounded-md bg-white px-3 py-2 text-[13px] font-semibold text-black focus:not-sr-only focus:fixed focus:left-3 focus:top-2"

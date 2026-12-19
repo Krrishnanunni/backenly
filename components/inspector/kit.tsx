@@ -72,12 +72,10 @@ type IconLike = LucideIcon | ComponentType<{ className?: string; strokeWidth?: n
 export const KIT = {
   bg:          CANVAS,               // the canvas every page renders on
   surface:     PLATE,                // a grouped panel inside the canvas
-  surfaceAlt:  'bg-white/[0.035]',
-  surfaceSoft: 'bg-white/[0.02]',
+  surfaceAlt:  'bg-[var(--bkn-surface-alt)]',
+  surfaceSoft: 'bg-[var(--bkn-surface-soft)]',
 
-  // Dense-surface rungs for full-height instruments, dark → light:
-  //   well #08090a · rail #0a0b0d · canvas #0c0d0f · gridHead #0e0f11
-  //   · surface #0f1012 · rowHover #121316 · popover #141518
+  // Dense-surface rungs for full-height instruments:
   well:        WELL,
   rail:        RAIL,
   gridHead:    GRID_HEAD,
@@ -86,14 +84,14 @@ export const KIT = {
   // Tailwind only compiles class names it can read literally, so the hover
   // variants are spelled out. `rowHoverGroup` repaints a sticky (opaque) cell
   // in step with its `group/row`.
-  rowHoverOn:    'hover:bg-[#121316]',
-  rowHoverGroup: 'group-hover/row:bg-[#121316]',
+  rowHoverOn:    'hover:bg-[var(--bkn-row-hover)]',
+  rowHoverGroup: 'group-hover/row:bg-[var(--bkn-row-hover)]',
 
   border:      EDGE,
-  borderHover: 'hover:border-white/[0.14]',
-  borderStrong:'border-white/[0.12]',
+  borderHover: 'hover:border-[var(--bkn-edge-strong)]',
+  borderStrong:'border-[var(--bkn-edge-strong)]',
   hairline:    RULE,
-  divide:      'divide-white/[0.06]',
+  divide:      'divide-[var(--bkn-rule)]',
 
   // Panels no longer carry a drop shadow; the hairline and the tonal step do
   // the work. Kept as a key so older call sites still compile.
@@ -101,9 +99,9 @@ export const KIT = {
   // The ONLY elevation, for floating layers.
   pop:         FLOAT,
 
-  text:        'text-zinc-50',
-  textMute:    'text-zinc-300',
-  textDim:     'text-zinc-400',
+  text:        'text-[var(--bkn-text-1)]',
+  textMute:    'text-[var(--bkn-text-2)]',
+  textDim:     'text-[var(--bkn-text-3)]',
   textFaint:   'text-faint',
 
   radius:      R_PANEL,
@@ -111,10 +109,10 @@ export const KIT = {
   radiusXs:    R_TAG,
 
   accent:      '#a78bfa',
-  accentSolid: 'bg-violet-400',
-  accentBg:    'bg-white/[0.06]',
-  accentBorder:'border-white/[0.14]',
-  accentText:  'text-violet-300',
+  accentSolid: 'bg-violet-500',
+  accentBg:    'bg-[var(--bkn-surface-alt)]',
+  accentBorder:'border-[var(--bkn-edge-strong)]',
+  accentText:  'text-[var(--bkn-accent-text)]',
 } as const
 
 // ─── Card ────────────────────────────────────────────────────────────────────
@@ -729,11 +727,11 @@ export const BUTTON_SIZES = {
  * outlined well with muted text, so a page's next step is still legible.
  */
 export const BUTTON_VARIANTS = {
-  // White on dark: the landing page's primary recipe, scaled for a tool.
-  primary:   'bg-white text-zinc-950 hover:bg-zinc-200 disabled:bg-white/[0.06] disabled:text-zinc-500 disabled:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]',
-  secondary: 'border border-white/[0.10] bg-white/[0.04] text-zinc-100 hover:border-white/[0.16] hover:bg-white/[0.07] disabled:border-white/[0.07] disabled:bg-transparent disabled:text-zinc-500',
-  ghost:     'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100 disabled:text-zinc-600',
-  danger:    'border border-rose-400/25 bg-rose-500/[0.08] text-rose-200 hover:border-rose-400/40 hover:bg-rose-500/[0.14] disabled:border-rose-400/15 disabled:bg-transparent disabled:text-rose-200/40',
+  // Primary action: high-contrast in both dark (white on zinc-950) and light (zinc-900 on white).
+  primary:   'bg-[var(--bkn-btn-primary-bg)] text-[var(--bkn-btn-primary-fg)] hover:bg-[var(--bkn-btn-primary-hover)] disabled:bg-[var(--bkn-surface-alt)] disabled:text-[var(--bkn-text-3)] disabled:shadow-[inset_0_0_0_1px_var(--bkn-edge)]',
+  secondary: 'border border-[var(--bkn-edge)] bg-[var(--bkn-surface-alt)] text-[var(--bkn-text-head)] hover:border-[var(--bkn-edge-strong)] hover:bg-[var(--bkn-row-hover)] disabled:border-[var(--bkn-rule)] disabled:bg-transparent disabled:text-[var(--bkn-text-3)]',
+  ghost:     'text-[var(--bkn-text-3)] hover:bg-[var(--bkn-surface-alt)] hover:text-[var(--bkn-text-1)] disabled:opacity-40',
+  danger:    'border border-rose-500/30 bg-rose-500/[0.09] text-rose-500 dark:text-rose-200 hover:border-rose-500/50 hover:bg-rose-500/[0.16] disabled:opacity-40',
 } as const
 
 export function KitButton({
