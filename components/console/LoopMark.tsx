@@ -60,14 +60,14 @@ export function LoopMark({
 
   return (
     <svg aria-hidden viewBox="0 0 16 16" width={size} height={size} className={`flex-shrink-0 ${className}`} fill="none">
-      <circle cx="8" cy="8" r="6" stroke="rgba(255,255,255,0.16)" strokeWidth="1.6" />
+      <circle cx="8" cy="8" r="6" stroke="var(--bkn-loop-track, rgba(255,255,255,0.16))" strokeWidth="1.6" />
       {state !== 'off' && (
         <circle
           ref={arc}
           cx="8"
           cy="8"
           r="6"
-          stroke="#a78bfa"
+          stroke="var(--bkn-loop-arc, #a78bfa)"
           strokeWidth="1.6"
           strokeLinecap="round"
           pathLength={1}

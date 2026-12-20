@@ -153,6 +153,13 @@
   --bkn-btn-primary-bg: #ffffff;
   --bkn-btn-primary-fg: #09090b;
   --bkn-btn-primary-hover: #e4e4e7;
+  --bkn-dot-op: #d4d4d8;
+  --bkn-dot-managed: #71717a;
+  --bkn-dot-paused: #52525b;
+  --bkn-dot-strong: #fafafa;
+  --bkn-dot-beta: #c4b5fd;
+  --bkn-loop-track: rgba(255, 255, 255, 0.16);
+  --bkn-loop-arc: #a78bfa;
 
   /* Core Backgrounds — lifted dark ladder (softened off pure-black; keeps a
      faint cool tint so surfaces read as Backenly, not neutral gray). */
@@ -228,6 +235,13 @@
   --bkn-btn-primary-bg: #181b22;
   --bkn-btn-primary-fg: #f8f9fb;
   --bkn-btn-primary-hover: #2a2f3a;
+  --bkn-dot-op: #383e4a;
+  --bkn-dot-managed: #646d7d;
+  --bkn-dot-paused: #94a3b8;
+  --bkn-dot-strong: #111318;
+  --bkn-dot-beta: #6d28d9;
+  --bkn-loop-track: rgba(15, 23, 42, 0.18);
+  --bkn-loop-arc: #7c3aed;
 
   --bg-base: #e5e8ee;
   --bg-surface: #f2f4f7;

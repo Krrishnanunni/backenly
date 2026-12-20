@@ -203,25 +203,25 @@ export type StatusTone = 'operational' | 'managed' | 'paused' | 'attention' | 'f
 // Status is monochrome: brightness carries it, never hue. White asks for the
 // person (waiting, failed), mid grey is normal (live), dim is quiet.
 const DOT: Record<StatusTone, string> = {
-  operational: 'bg-zinc-300',
-  managed:     'bg-zinc-500',
-  paused:      'bg-zinc-600',
-  attention:   'bg-zinc-50',
-  failed:      'bg-zinc-50',
-  beta:        'bg-violet-300',
-  neutral:     'bg-zinc-600',
+  operational: 'bg-[var(--bkn-dot-op)]',
+  managed:     'bg-[var(--bkn-dot-managed)]',
+  paused:      'bg-[var(--bkn-dot-paused)]',
+  attention:   'bg-[var(--bkn-dot-strong)]',
+  failed:      'bg-[var(--bkn-dot-strong)]',
+  beta:        'bg-[var(--bkn-dot-beta)]',
+  neutral:     'bg-[var(--bkn-dot-paused)]',
 }
 
-// Grey text for calm states; a white, medium label only where the state asks
+// Grey text for calm states; a crisp, medium label only where the state asks
 // for action, so the eye lands on what needs it.
 const DOT_TEXT: Record<StatusTone, string> = {
-  operational: 'text-zinc-300',
-  managed:     'text-zinc-400',
+  operational: 'text-[var(--bkn-text-2)]',
+  managed:     'text-[var(--bkn-text-3)]',
   paused:      'text-faint',
-  attention:   'font-medium text-zinc-50',
-  failed:      'font-medium text-zinc-50',
-  beta:        'text-violet-200',
-  neutral:     'text-zinc-400',
+  attention:   'font-medium text-[var(--bkn-text-1)]',
+  failed:      'font-medium text-[var(--bkn-text-1)]',
+  beta:        'text-[var(--bkn-accent-text)]',
+  neutral:     'text-[var(--bkn-text-3)]',
 }
 
 /** A status: a dot and a plain label. `pulse` only for a genuinely live stream. */
@@ -1494,13 +1494,13 @@ export type GlyphState = 'live' | 'idle' | 'busy' | 'paused' | 'failed' | 'waiti
 // Monochrome: white asks for the person (waiting, failed, deploying), mid grey
 // is normal (live), dim is quiet (not published, done a while ago).
 const GLYPH_TONE: Record<GlyphState, string> = {
-  live: 'text-zinc-300',
-  idle: 'text-zinc-500',
-  busy: 'text-zinc-50',
-  paused: 'text-zinc-400',
-  failed: 'text-zinc-50',
-  waiting: 'text-zinc-50',
-  done: 'text-zinc-500',
+  live: 'text-[var(--bkn-text-2)]',
+  idle: 'text-[var(--bkn-text-3)]',
+  busy: 'text-[var(--bkn-text-1)]',
+  paused: 'text-[var(--bkn-text-3)]',
+  failed: 'text-[var(--bkn-text-1)]',
+  waiting: 'text-[var(--bkn-text-1)]',
+  done: 'text-[var(--bkn-text-3)]',
 }
 
 /**
