@@ -164,6 +164,7 @@
   --bkn-loop-node-stroke: rgba(255, 255, 255, 0.34);
   --bkn-loop-back: rgba(255, 255, 255, 0.075);
   --bkn-loop-fwd: rgba(255, 255, 255, 0.14);
+  --bkn-skeleton: rgba(255, 255, 255, 0.065);
 
   /* Core Backgrounds — lifted dark ladder (softened off pure-black; keeps a
      faint cool tint so surfaces read as Backenly, not neutral gray). */
@@ -250,6 +251,7 @@
   --bkn-loop-node-stroke: rgba(15, 23, 42, 0.32);
   --bkn-loop-back: rgba(15, 23, 42, 0.10);
   --bkn-loop-fwd: rgba(15, 23, 42, 0.20);
+  --bkn-skeleton: rgba(15, 23, 42, 0.095);
 
   --bg-base: #e5e8ee;
   --bg-surface: #f2f4f7;
@@ -282,25 +284,70 @@
 :root[data-theme='light'] .bkn-console-root .text-zinc-500 {
   color: var(--bkn-text-3);
 }
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.05\],
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.06\],
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.07\],
-:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.08\] {
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.08\],
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.09\] {
   border-color: var(--bkn-edge);
 }
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.1\],
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.10\],
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.12\],
-:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.14\] {
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.14\],
+:root[data-theme='light'] .bkn-console-root .border-white\/\[0\.16\] {
   border-color: var(--bkn-edge-strong);
 }
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]),
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidden]),
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.07\] > :not([hidden]) ~ :not([hidden]),
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.08\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--bkn-rule);
+}
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.015\],
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.02\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.025\],
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.03\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.035\],
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.04\],
-:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.05\] {
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.045\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.05\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.055\] {
   background-color: var(--bkn-surface-alt);
 }
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.06\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.07\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.08\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.09\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.10\],
+:root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.11\] {
+  background-color: var(--bkn-skeleton);
+}
+:root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.025\]:hover,
+:root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.03\]:hover,
+:root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.04\]:hover,
+:root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.05\]:hover,
+:root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.06\]:hover,
+:root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.07\]:hover,
+:root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.08\]:hover {
+  background-color: var(--bkn-row-hover);
+}
+:root[data-theme='light'] .bkn-console-root .bg-zinc-800,
 :root[data-theme='light'] .bkn-console-root .bg-zinc-900,
 :root[data-theme='light'] .bkn-console-root .bg-zinc-950 {
   background-color: var(--bkn-well);
+}
+:root[data-theme='light'] .bkn-console-root .text-rose-200,
+:root[data-theme='light'] .bkn-console-root .text-rose-300 {
+  color: #be123c;
+}
+:root[data-theme='light'] .bkn-console-root .text-emerald-300,
+:root[data-theme='light'] .bkn-console-root .text-emerald-400 {
+  color: #047857;
+}
+:root[data-theme='light'] .bkn-console-root .text-violet-200,
+:root[data-theme='light'] .bkn-console-root .text-violet-300 {
+  color: #6d28d9;
 }
 :root[data-theme='light'] .bkn-console-root .bg-\[\#08090a\] {
   background-color: var(--bkn-well);

@@ -1575,7 +1575,7 @@ export function KitMoreLink({ children, onClick }: { children: ReactNode; onClic
 export function Kbd({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <kbd
-      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-white/[0.10] bg-white/[0.04] px-1 font-sans text-[11px] font-medium leading-none text-zinc-400 ${className}`}
+      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-[var(--bkn-edge)] bg-[var(--bkn-surface-alt)] px-1 font-sans text-[11px] font-medium leading-none text-[var(--bkn-text-3)] ${className}`}
     >
       {children}
     </kbd>
@@ -1584,7 +1584,7 @@ export function Kbd({ children, className = '' }: { children: ReactNode; classNa
 
 /** A loading placeholder shaped like the content it stands in for. */
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <span aria-hidden className={`block animate-pulse rounded-[5px] bg-white/[0.06] ${className}`} />
+  return <span aria-hidden className={`block animate-pulse rounded-[5px] bg-[var(--bkn-skeleton)] ${className}`} />
 }
 
 /** Copies `value` and says so, in place, for 1.6s. */

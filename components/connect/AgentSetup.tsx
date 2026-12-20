@@ -37,7 +37,7 @@
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Eye, EyeOff } from 'lucide-react'
-import { CopyButton, KitButton, KitField, KitInput, KitModal, KitSelect, KitSwitch, Segmented, StatusGlyph } from '@/components/inspector/kit'
+import { CopyButton, KitButton, KitField, KitInput, KitModal, KitSelect, KitSwitch, Segmented, Skeleton, StatusGlyph } from '@/components/inspector/kit'
 import { EDGE, FOCUS, FOCUS_INSET, PLATE, RULE, R_CONTROL, R_PANEL, WELL } from '@/components/console/tokens'
 import { RefusedLine, docsHref } from '@/components/console/states'
 import { Time } from '@/components/console/Time'
@@ -934,16 +934,16 @@ export function AgentSetupSkeleton() {
     <div aria-hidden className={`overflow-hidden ${R_PANEL} border ${EDGE} ${PLATE}`}>
       <div className={`flex h-[44px] items-center gap-[18px] border-b ${RULE} px-[16px]`}>
         {[92, 64, 60, 88, 48].map((w) => (
-          <span key={w} className="block h-[11px] animate-pulse rounded-[4px] bg-white/[0.06]" style={{ width: w }} />
+          <span key={w} className="block h-[11px] animate-pulse rounded-[4px] bg-[var(--bkn-skeleton)]" style={{ width: w }} />
         ))}
       </div>
       <div className={`${WELL} px-[16px] py-[16px]`}>
-        <span className="block h-[11px] w-[78%] animate-pulse rounded-[4px] bg-white/[0.06]" />
-        <span className="mt-[10px] block h-[11px] w-[34%] animate-pulse rounded-[4px] bg-white/[0.06]" />
+        <Skeleton className="h-[11px] w-[78%] !rounded-[4px]" />
+        <Skeleton className="mt-[10px] h-[11px] w-[34%] !rounded-[4px]" />
       </div>
       <div className={`flex h-[57px] items-center justify-between border-t ${RULE} px-[16px]`}>
-        <span className="block h-[11px] w-[46%] animate-pulse rounded-[4px] bg-white/[0.06]" />
-        <span className="block h-[32px] w-[112px] animate-pulse rounded-[7px] bg-white/[0.06]" />
+        <Skeleton className="h-[11px] w-[46%] !rounded-[4px]" />
+        <Skeleton className="h-[32px] w-[112px] !rounded-[7px]" />
       </div>
     </div>
   )

@@ -230,7 +230,7 @@ export function RowSkeleton({ rows = 3, lead = 'glyph' }: { rows?: number; lead?
           ? '-mt-[3.5px] h-[28px] w-[28px] !rounded-[7px]'
           : 'mt-[2.5px] h-[16px] w-[16px]'
   return (
-    <ul aria-hidden className="divide-y divide-white/[0.06]">
+    <ul aria-hidden className="divide-y divide-[var(--bkn-rule)]">
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} className="flex items-start gap-[12px] px-[20px] py-[14px]">
           {lead !== 'none' && <Skeleton className={`flex-shrink-0 ${mark}`} />}

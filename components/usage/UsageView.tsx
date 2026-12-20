@@ -339,7 +339,7 @@ function FactRow({ label, value, middle, fact }: { label: ReactNode; value: Reac
 /** Rows the size of the real ones, so nothing moves when the numbers arrive. */
 function SkeletonRows({ count }: { count: number }) {
   return (
-    <ul aria-hidden className="divide-y divide-white/[0.06]">
+    <ul aria-hidden className="divide-y divide-[var(--bkn-rule)]">
       {Array.from({ length: count }, (_, i) => (
         <li key={i} className={ROW}>
           <span className="flex h-[20px] items-center">
