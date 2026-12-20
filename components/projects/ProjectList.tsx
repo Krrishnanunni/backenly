@@ -252,7 +252,7 @@ export function ProjectCard({
   )
 
   return (
-    <li className={`${CARD} ${rename ? '' : 'hover:border-white/[0.14] hover:bg-[#121316]'}`}>
+    <li className={`${CARD} ${rename ? '' : 'hover:border-[var(--bkn-edge-strong)] hover:bg-[var(--bkn-row-hover)]'}`}>
       <div className="flex flex-1 flex-col px-[20px] pt-[16px]">
         <div className="flex min-w-0 items-start justify-between gap-[12px]">
           {rename ? (
@@ -268,13 +268,13 @@ export function ProjectCard({
               aria-label="Project name"
               maxLength={100}
               autoFocus
-              className="relative z-10 -mx-[8px] h-[28px] w-full min-w-0 rounded-[6px] border border-white/30 bg-[#08090a] px-2 text-[16px] font-medium text-zinc-50 outline-none ring-[3px] ring-white/[0.08] sm:text-[14.5px]"
+              className="relative z-10 -mx-[8px] h-[28px] w-full min-w-0 rounded-[6px] border border-[var(--bkn-edge-strong)] bg-[var(--bkn-well)] px-2 text-[16px] font-medium text-[var(--bkn-text-1)] outline-none ring-[3px] ring-[var(--bkn-edge)] sm:text-[14.5px]"
             />
           ) : (
             <Link
               href={href}
               title={project.name}
-              className="min-w-0 truncate pt-[2px] text-[14.5px] font-medium leading-[22px] tracking-[-0.008em] text-zinc-50 focus-visible:outline-none after:absolute after:inset-0 after:rounded-[9px] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-white/70"
+              className="min-w-0 truncate pt-[2px] text-[14.5px] font-medium leading-[22px] tracking-[-0.008em] text-[var(--bkn-text-1)] focus-visible:outline-none after:absolute after:inset-0 after:rounded-[9px] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[var(--bkn-focus-ring)]"
             >
               {project.name}
             </Link>

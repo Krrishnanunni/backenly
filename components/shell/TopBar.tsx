@@ -351,7 +351,7 @@ function InboxLink({ projectId }: { projectId: string }) {
       {n > 0 && (
         <svg aria-hidden data-waiting viewBox="0 0 10 10" className="absolute right-[4px] top-[4px] h-[10px] w-[10px] text-zinc-50">
           {/* The bar's own colour as a ring, so the ◆ reads apart from the tray it sits on. */}
-          <path d="M5 0.9 9.1 5 5 9.1 0.9 5Z" fill="currentColor" stroke="#08090a" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M5 0.9 9.1 5 5 9.1 0.9 5Z" fill="currentColor" stroke="var(--bkn-chrome)" strokeWidth="1.6" strokeLinejoin="round" />
         </svg>
       )}
     </Link>

@@ -160,6 +160,10 @@
   --bkn-dot-beta: #c4b5fd;
   --bkn-loop-track: rgba(255, 255, 255, 0.16);
   --bkn-loop-arc: #a78bfa;
+  --bkn-loop-head: #ddd6fe;
+  --bkn-loop-node-stroke: rgba(255, 255, 255, 0.34);
+  --bkn-loop-back: rgba(255, 255, 255, 0.075);
+  --bkn-loop-fwd: rgba(255, 255, 255, 0.14);
 
   /* Core Backgrounds — lifted dark ladder (softened off pure-black; keeps a
      faint cool tint so surfaces read as Backenly, not neutral gray). */
@@ -242,6 +246,10 @@
   --bkn-dot-beta: #6d28d9;
   --bkn-loop-track: rgba(15, 23, 42, 0.18);
   --bkn-loop-arc: #7c3aed;
+  --bkn-loop-head: #5b21b6;
+  --bkn-loop-node-stroke: rgba(15, 23, 42, 0.32);
+  --bkn-loop-back: rgba(15, 23, 42, 0.10);
+  --bkn-loop-fwd: rgba(15, 23, 42, 0.20);
 
   --bg-base: #e5e8ee;
   --bg-surface: #f2f4f7;
@@ -293,6 +301,22 @@
 :root[data-theme='light'] .bkn-console-root .bg-zinc-900,
 :root[data-theme='light'] .bkn-console-root .bg-zinc-950 {
   background-color: var(--bkn-well);
+}
+:root[data-theme='light'] .bkn-console-root .bg-\[\#08090a\] {
+  background-color: var(--bkn-well);
+}
+:root[data-theme='light'] .bkn-console-root .bg-\[\#0c0d0f\] {
+  background-color: var(--bkn-canvas);
+}
+:root[data-theme='light'] .bkn-console-root .bg-\[\#0f1012\] {
+  background-color: var(--bkn-plate);
+}
+:root[data-theme='light'] .bkn-console-root .bg-\[\#121316\],
+:root[data-theme='light'] .bkn-console-root .hover\:bg-\[\#121316\]:hover {
+  background-color: var(--bkn-row-hover);
+}
+:root[data-theme='light'] .bkn-console-root .bg-\[\#141518\] {
+  background-color: var(--bkn-raise);
 }
 
 /* Base Styles */

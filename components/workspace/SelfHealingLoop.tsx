@@ -64,13 +64,13 @@ export type LoopPass = 'loop' | 'once'
 /** Opening passes already drawn, by `passKey` and lastPassAt (a remount does not draw one twice). */
 const drawn = new Set<string>()
 
-const VIOLET = '#a78bfa'
-const HEAD = '#ddd6fe'
-const SURFACE = '#0f1012'
-const NODE_STROKE = 'rgba(255,255,255,0.34)'
-const LIT = '#fafafa'
-const LABEL = '#a1a1aa'
-const LABEL_LIT = '#f4f4f5'
+const VIOLET = 'var(--bkn-loop-arc, #a78bfa)'
+const HEAD = 'var(--bkn-loop-head, #ddd6fe)'
+const SURFACE = 'var(--bkn-plate, #0f1012)'
+const NODE_STROKE = 'var(--bkn-loop-node-stroke, rgba(255,255,255,0.34))'
+const LIT = 'var(--bkn-text-1, #fafafa)'
+const LABEL = 'var(--bkn-text-3, #a1a1aa)'
+const LABEL_LIT = 'var(--bkn-text-head, #f4f4f5)'
 
 /** The armed moment (round3-B §7): a dashed ring turning solid, and the stage's new word. */
 const ARM_MS = 260
@@ -386,8 +386,8 @@ export function SelfHealingLoop({
       {geo && (
         <>
           <svg aria-hidden width={geo.w} height={geo.h} className="absolute inset-0 overflow-visible" fill="none">
-            <path d={geo.back} stroke="rgba(255,255,255,0.075)" strokeWidth={1} />
-            <path d={geo.forward} stroke="rgba(255,255,255,0.14)" strokeWidth={1} />
+            <path d={geo.back} stroke="var(--bkn-loop-back, rgba(255,255,255,0.075))" strokeWidth={1} />
+            <path d={geo.forward} stroke="var(--bkn-loop-fwd, rgba(255,255,255,0.14))" strokeWidth={1} />
             <g ref={trace} style={{ opacity: 0 }}>
               <path ref={back} d={geo.back} stroke={VIOLET} strokeWidth={hero ? 2 : 1.5} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1} />
               <path ref={fwd} d={geo.forward} stroke={VIOLET} strokeWidth={hero ? 2 : 1.5} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1} />
@@ -438,7 +438,7 @@ export function SelfHealingLoop({
                 }}
                 className={`tabular-nums ${
                   // A dim value read zinc-500 (4.0:1); faint is the console's floor for words (tokens.ts rule 5).
-                  s.attention ? 'font-medium text-zinc-50' : s.dim ? 'text-faint' : hero ? 'text-zinc-100' : 'text-zinc-200'
+                  s.attention ? 'font-medium text-[var(--bkn-text-1)]' : s.dim ? 'text-faint' : 'text-[var(--bkn-text-head)]'
                 }`}
               >
                 {s.value}
@@ -500,8 +500,8 @@ export function SelfHealingLoop({
               aria-hidden
               className={
                 hero
-                  ? 'absolute -translate-x-1/2 -translate-y-1/2 bg-[#0f1012] px-[12px] text-[14px] leading-[20px] text-zinc-400'
-                  : 'absolute -translate-x-1/2 -translate-y-1/2 bg-[#0f1012] px-[10px] text-[11.5px] leading-[16px] text-faint'
+                  ? 'absolute -translate-x-1/2 -translate-y-1/2 bg-[var(--bkn-plate)] px-[12px] text-[14px] leading-[20px] text-[var(--bkn-text-3)]'
+                  : 'absolute -translate-x-1/2 -translate-y-1/2 bg-[var(--bkn-plate)] px-[10px] text-[11.5px] leading-[16px] text-faint'
               }
               style={{ left: geo.caption.x, top: geo.caption.y }}
             >
