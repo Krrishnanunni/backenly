@@ -183,12 +183,12 @@ function AgentPicker({ value, onChange }: { value: string; onChange: (id: string
               onClick={() => onChange(a.id)}
               onKeyDown={onKey}
               className={`group relative flex flex-shrink-0 items-center gap-[7px] px-[10px] text-[13px] font-medium transition-colors duration-150 ${FOCUS_INSET} ${
-                on ? 'text-white' : 'text-faint hover:text-zinc-200'
+                on ? 'text-[var(--bkn-text-1)]' : 'text-faint hover:text-[var(--bkn-text-2)]'
               }`}
             >
               <AgentMark id={a.id} size={14} className={on ? '' : 'opacity-60 transition-opacity group-hover:opacity-100'} />
               {a.name}
-              <span aria-hidden className={`absolute inset-x-[10px] bottom-0 h-[1.5px] rounded-full ${on ? 'bg-white' : 'bg-transparent'}`} />
+              <span aria-hidden className={`absolute inset-x-[10px] bottom-0 h-[1.5px] rounded-full ${on ? 'bg-[var(--bkn-text-1)]' : 'bg-transparent'}`} />
             </button>
           )
         })}
@@ -493,7 +493,7 @@ export function SetupFootnote({ className = '' }: { className?: string }) {
         href={docsHref('connect')}
         target="_blank"
         rel="noopener noreferrer"
-        className={`rounded-[3px] text-zinc-300 underline decoration-white/25 underline-offset-[3px] transition-colors duration-150 hover:text-white hover:decoration-white/60 ${FOCUS}`}
+        className={`rounded-[3px] text-[var(--bkn-text-2)] underline decoration-[var(--bkn-edge-strong)] underline-offset-[3px] transition-colors duration-150 hover:text-[var(--bkn-text-1)] ${FOCUS}`}
       >
         Setup guide
         <span className="sr-only"> (opens in a new tab)</span>

@@ -49,6 +49,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { useRouter, usePathname } from 'next/navigation'
 import { useAssistantStore } from '@/lib/stores/use-assistant-store'
 import { CLOUD_CONTROL_PLANE } from '@cloud/control-plane'
+import { FLOAT, RAISE, ROW_HOVER, RULE } from '@/components/console/tokens'
 import { track } from '@/lib/product-analytics/client'
 import { whereNow } from '@/lib/product-analytics/surface'
 
@@ -300,10 +301,10 @@ export function CommandPalette() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.98, y: -6 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-auto w-full max-w-[560px] overflow-hidden rounded-[14px] bg-[#141518] shadow-[0_0_0_1px_rgba(255,255,255,0.09),0_2px_8px_-2px_rgba(0,0,0,0.5),0_32px_80px_-16px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)]"
+              className={`pointer-events-auto w-full max-w-[560px] overflow-hidden rounded-[14px] ${RAISE} ${FLOAT}`}
             >
-              <div className="relative flex items-center border-b border-white/[0.07]">
-                <Search className="pointer-events-none absolute left-4 h-4 w-4 text-zinc-500" strokeWidth={1.75} />
+              <div className={`relative flex items-center border-b ${RULE}`}>
+                <Search className="pointer-events-none absolute left-4 h-4 w-4 text-[var(--bkn-text-3)]" strokeWidth={1.75} />
                 <input
                   ref={inputRef}
                   type="text"
@@ -317,7 +318,7 @@ export function CommandPalette() {
                   aria-autocomplete="list"
                   autoComplete="off"
                   spellCheck={false}
-                  className="h-[52px] w-full bg-transparent pl-11 pr-4 text-[16px] text-zinc-50 placeholder:text-zinc-500 focus:outline-none sm:text-[14px]"
+                  className="h-[52px] w-full bg-transparent pl-11 pr-4 text-[16px] text-[var(--bkn-text-1)] placeholder:text-[var(--bkn-faint)] focus:outline-none sm:text-[14px]"
                 />
               </div>
 
@@ -338,15 +339,15 @@ export function CommandPalette() {
                           onClick={() => run(cmd)}
                           onMouseMove={() => setSelectedIndex(globalIndex)}
                           className={`flex h-[38px] w-full items-center gap-3 rounded-[8px] px-2.5 text-left transition-colors duration-75 ${
-                            isSelected ? 'bg-white/[0.07] text-zinc-50' : 'text-zinc-400'
+                            isSelected ? `${ROW_HOVER} text-[var(--bkn-text-1)]` : 'text-[var(--bkn-text-3)]'
                           }`}
                         >
                           <cmd.icon
-                            className={`h-4 w-4 flex-shrink-0 ${isSelected ? 'text-zinc-100' : 'text-zinc-500'}`}
+                            className={`h-4 w-4 flex-shrink-0 ${isSelected ? 'text-[var(--bkn-text-1)]' : 'text-[var(--bkn-text-3)]'}`}
                             strokeWidth={1.75}
                           />
                           <span className="flex-1 truncate text-[13.5px] font-medium">{cmd.label}</span>
-                          {isSelected && <CornerDownLeft className="h-3.5 w-3.5 text-zinc-500" strokeWidth={1.75} />}
+                          {isSelected && <CornerDownLeft className="h-3.5 w-3.5 text-[var(--bkn-text-3)]" strokeWidth={1.75} />}
                         </button>
                       )
                     })}
@@ -359,7 +360,7 @@ export function CommandPalette() {
                 )}
               </div>
 
-              <div className="hidden items-center justify-between border-t border-white/[0.07] px-4 py-2.5 text-[12px] text-faint sm:flex">
+              <div className={`hidden items-center justify-between border-t ${RULE} px-4 py-2.5 text-[12px] text-faint sm:flex`}>
                 <div className="flex items-center gap-4">
                   <span className="flex items-center gap-1.5">
                     <PaletteKey>↑</PaletteKey>
@@ -386,7 +387,7 @@ export function CommandPalette() {
 
 function PaletteKey({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-white/[0.10] bg-white/[0.04] px-1 font-sans text-[11px] font-medium leading-none text-zinc-400">
+    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-[var(--bkn-edge)] bg-[var(--bkn-surface-alt)] px-1 font-sans text-[11px] font-medium leading-none text-[var(--bkn-text-3)]">
       {children}
     </kbd>
   )

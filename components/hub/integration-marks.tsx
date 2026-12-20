@@ -99,12 +99,13 @@ export function ProviderMark({
 }) {
   const Logo = LOGOS[provider.id]
   const box = size === 24 ? 'h-[24px] w-[24px]' : 'h-[20px] w-[20px]'
+  const isMonochromeLight = !provider.brandColor || provider.brandColor.toUpperCase() === '#FFFFFF'
   if (Logo) {
     return (
       <span aria-hidden className={`flex flex-shrink-0 items-center justify-center ${box} ${className}`}>
         <Logo
-          className={`${size === 24 ? 'h-[22px] w-[22px]' : 'h-[18px] w-[18px]'} ${provider.brandColor ? '' : 'text-zinc-200'}`}
-          style={provider.brandColor ? { color: provider.brandColor } : undefined}
+          className={`${size === 24 ? 'h-[22px] w-[22px]' : 'h-[18px] w-[18px]'} ${isMonochromeLight ? 'text-[var(--bkn-text-1)]' : ''}`}
+          style={isMonochromeLight ? undefined : { color: provider.brandColor }}
         />
       </span>
     )
@@ -112,7 +113,7 @@ export function ProviderMark({
   const Icon = CATEGORY_ICONS[categoryId] ?? Plug
   return (
     <span aria-hidden className={`flex flex-shrink-0 items-center justify-center ${box} ${className}`}>
-      <Icon className={`${size === 24 ? 'h-[20px] w-[20px]' : 'h-[17px] w-[17px]'} text-zinc-400`} strokeWidth={1.75} />
+      <Icon className={`${size === 24 ? 'h-[20px] w-[20px]' : 'h-[17px] w-[17px]'} text-[var(--bkn-text-3)]`} strokeWidth={1.75} />
     </span>
   )
 }

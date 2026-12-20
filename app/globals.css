@@ -4,8 +4,15 @@
 
 /* Landing page terminal animation */
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes heroEnter {
@@ -13,6 +20,7 @@
     opacity: 0;
     transform: translateY(8px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -26,6 +34,7 @@
     transform: translateY(34px) scale(0.985);
     filter: blur(10px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -40,10 +49,21 @@
   animation: heroEnter 450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.hero-enter-1 { animation-delay: 40ms; }
-.hero-enter-2 { animation-delay: 90ms; }
-.hero-enter-3 { animation-delay: 140ms; }
-.hero-enter-4 { animation-delay: 190ms; }
+.hero-enter-1 {
+  animation-delay: 40ms;
+}
+
+.hero-enter-2 {
+  animation-delay: 90ms;
+}
+
+.hero-enter-3 {
+  animation-delay: 140ms;
+}
+
+.hero-enter-4 {
+  animation-delay: 190ms;
+}
 
 .hero-frame-enter {
   opacity: 0;
@@ -65,6 +85,7 @@
     transform: translateY(14px);
     filter: blur(8px);
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -77,6 +98,7 @@
     opacity: 0;
     transform: translateY(28px);
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -100,6 +122,7 @@
     opacity: 0;
     transform: translateY(var(--nav-drop, -18px));
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -111,6 +134,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .hero-enter,
   .hero-frame-enter,
   .landing-rise,
@@ -153,6 +177,8 @@
   --bkn-btn-primary-bg: #ffffff;
   --bkn-btn-primary-fg: #09090b;
   --bkn-btn-primary-hover: #e4e4e7;
+  --bkn-btn-primary-border: transparent;
+  --bkn-btn-primary-shadow: none;
   --bkn-dot-op: #d4d4d8;
   --bkn-dot-managed: #71717a;
   --bkn-dot-paused: #52525b;
@@ -237,9 +263,11 @@
   --bkn-faint: #646d7d;
   --bkn-focus-ring: rgba(24, 27, 34, 0.55);
   --bkn-accent-text: #6d28d9;
-  --bkn-btn-primary-bg: #181b22;
-  --bkn-btn-primary-fg: #f8f9fb;
-  --bkn-btn-primary-hover: #2a2f3a;
+  --bkn-btn-primary-bg: #ffffff;
+  --bkn-btn-primary-fg: #111318;
+  --bkn-btn-primary-hover: #eef0f4;
+  --bkn-btn-primary-border: rgba(15, 23, 42, 0.18);
+  --bkn-btn-primary-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
   --bkn-dot-op: #383e4a;
   --bkn-dot-managed: #646d7d;
   --bkn-dot-paused: #94a3b8;
@@ -271,19 +299,23 @@
   background-color: var(--bkn-chrome);
   color: var(--bkn-text-1);
 }
+
 :root[data-theme='light'] .bkn-console-root .text-white,
 :root[data-theme='light'] .bkn-console-root .text-zinc-50,
 :root[data-theme='light'] .bkn-console-root .text-zinc-100 {
   color: var(--bkn-text-1);
 }
+
 :root[data-theme='light'] .bkn-console-root .text-zinc-200,
 :root[data-theme='light'] .bkn-console-root .text-zinc-300 {
   color: var(--bkn-text-2);
 }
+
 :root[data-theme='light'] .bkn-console-root .text-zinc-400,
 :root[data-theme='light'] .bkn-console-root .text-zinc-500 {
   color: var(--bkn-text-3);
 }
+
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.05\],
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.06\],
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.07\],
@@ -291,6 +323,7 @@
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.09\] {
   border-color: var(--bkn-edge);
 }
+
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.1\],
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.10\],
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.12\],
@@ -298,12 +331,14 @@
 :root[data-theme='light'] .bkn-console-root .border-white\/\[0\.16\] {
   border-color: var(--bkn-edge-strong);
 }
-:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.05\] > :not([hidden]) ~ :not([hidden]),
-:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.06\] > :not([hidden]) ~ :not([hidden]),
-:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.07\] > :not([hidden]) ~ :not([hidden]),
-:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.08\] > :not([hidden]) ~ :not([hidden]) {
+
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.05\]> :not([hidden])~ :not([hidden]),
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.06\]> :not([hidden])~ :not([hidden]),
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.07\]> :not([hidden])~ :not([hidden]),
+:root[data-theme='light'] .bkn-console-root .divide-white\/\[0\.08\]> :not([hidden])~ :not([hidden]) {
   border-color: var(--bkn-rule);
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.015\],
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.02\],
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.025\],
@@ -315,6 +350,7 @@
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.055\] {
   background-color: var(--bkn-surface-alt);
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.06\],
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.07\],
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.08\],
@@ -323,6 +359,7 @@
 :root[data-theme='light'] .bkn-console-root .bg-white\/\[0\.11\] {
   background-color: var(--bkn-skeleton);
 }
+
 :root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.025\]:hover,
 :root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.03\]:hover,
 :root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.04\]:hover,
@@ -332,36 +369,45 @@
 :root[data-theme='light'] .bkn-console-root .hover\:bg-white\/\[0\.08\]:hover {
   background-color: var(--bkn-row-hover);
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-zinc-800,
 :root[data-theme='light'] .bkn-console-root .bg-zinc-900,
 :root[data-theme='light'] .bkn-console-root .bg-zinc-950 {
   background-color: var(--bkn-well);
 }
+
 :root[data-theme='light'] .bkn-console-root .text-rose-200,
 :root[data-theme='light'] .bkn-console-root .text-rose-300 {
   color: #be123c;
 }
+
 :root[data-theme='light'] .bkn-console-root .text-emerald-300,
 :root[data-theme='light'] .bkn-console-root .text-emerald-400 {
   color: #047857;
 }
+
 :root[data-theme='light'] .bkn-console-root .text-violet-200,
 :root[data-theme='light'] .bkn-console-root .text-violet-300 {
   color: #6d28d9;
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-\[\#08090a\] {
   background-color: var(--bkn-well);
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-\[\#0c0d0f\] {
   background-color: var(--bkn-canvas);
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-\[\#0f1012\] {
   background-color: var(--bkn-plate);
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-\[\#121316\],
 :root[data-theme='light'] .bkn-console-root .hover\:bg-\[\#121316\]:hover {
   background-color: var(--bkn-row-hover);
 }
+
 :root[data-theme='light'] .bkn-console-root .bg-\[\#141518\] {
   background-color: var(--bkn-raise);
 }
@@ -497,10 +543,21 @@ body {
   margin-right: var(--space-8);
 }
 
-.status-dot-success { background: var(--success); }
-.status-dot-warning { background: var(--text-secondary); }
-.status-dot-danger { background: var(--danger); }
-.status-dot-neutral { background: var(--text-tertiary); }
+.status-dot-success {
+  background: var(--success);
+}
+
+.status-dot-warning {
+  background: var(--text-secondary);
+}
+
+.status-dot-danger {
+  background: var(--danger);
+}
+
+.status-dot-neutral {
+  background: var(--text-tertiary);
+}
 
 .status-text {
   display: inline-flex;
@@ -897,18 +954,49 @@ html {
 }
 
 /* Utility Classes */
-.mb-4 { margin-bottom: 4px; }
-.mb-8 { margin-bottom: 8px; }
-.mb-12 { margin-bottom: 12px; }
-.mb-16 { margin-bottom: 16px; }
-.mb-24 { margin-bottom: 24px; }
-.mb-32 { margin-bottom: 32px; }
+.mb-4 {
+  margin-bottom: 4px;
+}
 
-.mt-4 { margin-top: 4px; }
-.mt-8 { margin-top: 8px; }
-.mt-16 { margin-top: 16px; }
-.mt-24 { margin-top: 24px; }
-.mt-32 { margin-top: 32px; }
+.mb-8 {
+  margin-bottom: 8px;
+}
+
+.mb-12 {
+  margin-bottom: 12px;
+}
+
+.mb-16 {
+  margin-bottom: 16px;
+}
+
+.mb-24 {
+  margin-bottom: 24px;
+}
+
+.mb-32 {
+  margin-bottom: 32px;
+}
+
+.mt-4 {
+  margin-top: 4px;
+}
+
+.mt-8 {
+  margin-top: 8px;
+}
+
+.mt-16 {
+  margin-top: 16px;
+}
+
+.mt-24 {
+  margin-top: 24px;
+}
+
+.mt-32 {
+  margin-top: 32px;
+}
 
 /* Table System */
 .table-wrapper {
@@ -1065,39 +1153,114 @@ html {
 }
 
 /* Utility Classes */
-.text-xs { font-size: 12px; }
-.text-sm { font-size: 13px; }
-.text-base { font-size: 14px; }
-.text-lg { font-size: 16px; }
-.text-xl { font-size: 18px; }
+.text-xs {
+  font-size: 12px;
+}
 
-.font-medium { font-weight: 500; }
-.font-semibold { font-weight: 600; }
-.font-bold { font-weight: 700; }
+.text-sm {
+  font-size: 13px;
+}
 
-.text-muted { color: var(--text-muted); }
-.text-secondary { color: var(--text-secondary); }
-.text-primary { color: var(--text-primary); }
+.text-base {
+  font-size: 14px;
+}
+
+.text-lg {
+  font-size: 16px;
+}
+
+.text-xl {
+  font-size: 18px;
+}
+
+.font-medium {
+  font-weight: 500;
+}
+
+.font-semibold {
+  font-weight: 600;
+}
+
+.font-bold {
+  font-weight: 700;
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+.text-secondary {
+  color: var(--text-secondary);
+}
+
+.text-primary {
+  color: var(--text-primary);
+}
 
 /* Spacing Utilities */
-.mt-1 { margin-top: var(--space-4); }
-.mt-2 { margin-top: var(--space-8); }
-.mt-3 { margin-top: var(--space-12); }
-.mt-4 { margin-top: var(--space-16); }
-.mt-6 { margin-top: var(--space-24); }
-.mt-8 { margin-top: var(--space-32); }
+.mt-1 {
+  margin-top: var(--space-4);
+}
 
-.mb-1 { margin-bottom: var(--space-4); }
-.mb-2 { margin-bottom: var(--space-8); }
-.mb-3 { margin-bottom: var(--space-12); }
-.mb-4 { margin-bottom: var(--space-16); }
-.mb-6 { margin-bottom: var(--space-24); }
-.mb-8 { margin-bottom: var(--space-32); }
+.mt-2 {
+  margin-top: var(--space-8);
+}
 
-.gap-2 { gap: var(--space-8); }
-.gap-3 { gap: var(--space-12); }
-.gap-4 { gap: var(--space-16); }
-.gap-6 { gap: var(--space-24); }
+.mt-3 {
+  margin-top: var(--space-12);
+}
+
+.mt-4 {
+  margin-top: var(--space-16);
+}
+
+.mt-6 {
+  margin-top: var(--space-24);
+}
+
+.mt-8 {
+  margin-top: var(--space-32);
+}
+
+.mb-1 {
+  margin-bottom: var(--space-4);
+}
+
+.mb-2 {
+  margin-bottom: var(--space-8);
+}
+
+.mb-3 {
+  margin-bottom: var(--space-12);
+}
+
+.mb-4 {
+  margin-bottom: var(--space-16);
+}
+
+.mb-6 {
+  margin-bottom: var(--space-24);
+}
+
+.mb-8 {
+  margin-bottom: var(--space-32);
+}
+
+.gap-2 {
+  gap: var(--space-8);
+}
+
+.gap-3 {
+  gap: var(--space-12);
+}
+
+.gap-4 {
+  gap: var(--space-16);
+}
+
+.gap-6 {
+  gap: var(--space-24);
+}
 
 /* ─── Scrollbars ─── */
 
@@ -1132,6 +1295,7 @@ html {
 .scrollbar-hide {
   scrollbar-width: none;
 }
+
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
@@ -1140,12 +1304,20 @@ html {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
 }
-.thin-scrollbar::-webkit-scrollbar { width: 4px; }
-.thin-scrollbar::-webkit-scrollbar-track { background: transparent; }
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .thin-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 99px;
 }
+
 .thin-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.18);
 }
@@ -1154,12 +1326,20 @@ html {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.06) transparent;
 }
-.custom-scrollbar::-webkit-scrollbar { width: 4px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.06);
   border-radius: 99px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.14);
 }
@@ -1170,8 +1350,10 @@ html {
    numbers are the only place the frame's geometry is written down, so the
    full-height instruments can fit the viewport exactly. */
 :root {
-  --console-bar: 48px; /* top bar */
-  --console-gap: 8px;  /* canvas inset from the chrome, md+ */
+  --console-bar: 48px;
+  /* top bar */
+  --console-gap: 8px;
+  /* canvas inset from the chrome, md+ */
 }
 
 /* Exactly the canvas's inner height, for pages that own the viewport and
@@ -1181,6 +1363,7 @@ html {
   height: calc(100vh - var(--console-bar));
   height: calc(100dvh - var(--console-bar));
 }
+
 @media (min-width: 768px) {
   .console-fill {
     height: calc(100vh - var(--console-bar) - var(--console-gap) - 2px);
@@ -1205,6 +1388,7 @@ html:has(#console-main) {
   min-height: calc(100vh - var(--console-bar));
   min-height: calc(100dvh - var(--console-bar));
 }
+
 @media (min-width: 768px) {
   .console-canvas-min {
     min-height: calc(100vh - var(--console-bar) - var(--console-gap));
@@ -1218,14 +1402,23 @@ html:has(#console-main) {
    descendant, and every dialog inside a page would then anchor to the page
    instead of the viewport. */
 @keyframes consoleEnter {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
+
 .console-enter {
   animation: consoleEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .console-enter { animation: none; }
+  .console-enter {
+    animation: none;
+  }
 }
 
 /* A first-run page's outline builds in once, top to bottom, then holds still
@@ -1233,15 +1426,26 @@ html:has(#console-main) {
    Decorative only: nothing inside it is fixed-position, so the transform
    cannot capture a dialog the way it would on .console-enter. */
 @keyframes firstRunIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
+
 .first-run-in {
   animation: firstRunIn 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: var(--d, 0ms);
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .first-run-in { animation: none; }
+  .first-run-in {
+    animation: none;
+  }
 }
 
 /* ── Smooth animation utilities (CSS fallback) ── */
@@ -1250,6 +1454,7 @@ html:has(#console-main) {
     transform: translateX(-100%);
     opacity: 0.8;
   }
+
   to {
     transform: translateX(0);
     opacity: 1;
@@ -1261,6 +1466,7 @@ html:has(#console-main) {
     transform: translateY(100%);
     opacity: 0.8;
   }
+
   to {
     transform: translateY(0);
     opacity: 1;
@@ -1271,6 +1477,7 @@ html:has(#console-main) {
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -1302,10 +1509,23 @@ body.schema-fullscreen-active header {
 
 /* The cookie card (components/site/CookieConsent.tsx) rises in once, after the page has settled. */
 @keyframes cookie-card-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.cookie-card { animation: cookie-card-in 320ms cubic-bezier(0.16, 1, 0.3, 1) 700ms both; }
+
+.cookie-card {
+  animation: cookie-card-in 320ms cubic-bezier(0.16, 1, 0.3, 1) 700ms both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .cookie-card { animation: none; }
+  .cookie-card {
+    animation: none;
+  }
 }

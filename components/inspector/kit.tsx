@@ -728,7 +728,7 @@ export const BUTTON_SIZES = {
  */
 export const BUTTON_VARIANTS = {
   // Primary action: high-contrast in both dark (white on zinc-950) and light (zinc-900 on white).
-  primary:   'bg-[var(--bkn-btn-primary-bg)] text-[var(--bkn-btn-primary-fg)] hover:bg-[var(--bkn-btn-primary-hover)] disabled:bg-[var(--bkn-surface-alt)] disabled:text-[var(--bkn-text-3)] disabled:shadow-[inset_0_0_0_1px_var(--bkn-edge)]',
+  primary:   'bg-[var(--bkn-btn-primary-bg)] text-[var(--bkn-btn-primary-fg)] border border-[var(--bkn-btn-primary-border)] shadow-[var(--bkn-btn-primary-shadow)] hover:bg-[var(--bkn-btn-primary-hover)] disabled:border-transparent disabled:bg-[var(--bkn-surface-alt)] disabled:text-[var(--bkn-text-3)] disabled:shadow-[inset_0_0_0_1px_var(--bkn-edge)]',
   secondary: 'border border-[var(--bkn-edge)] bg-[var(--bkn-surface-alt)] text-[var(--bkn-text-head)] hover:border-[var(--bkn-edge-strong)] hover:bg-[var(--bkn-row-hover)] disabled:border-[var(--bkn-rule)] disabled:bg-transparent disabled:text-[var(--bkn-text-3)]',
   ghost:     'text-[var(--bkn-text-3)] hover:bg-[var(--bkn-surface-alt)] hover:text-[var(--bkn-text-1)] disabled:opacity-40',
   danger:    'border border-rose-500/30 bg-rose-500/[0.09] text-rose-500 dark:text-rose-200 hover:border-rose-500/50 hover:bg-rose-500/[0.16] disabled:opacity-40',

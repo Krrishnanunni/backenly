@@ -26,7 +26,7 @@ function isUuid(t: string): boolean {
 const EXECS = new Set(['claude', 'codex', 'cursor', 'npx'])
 
 /** The key, or the place it goes: the brightest token, underlined so it reads without colour. */
-const SECRET = 'text-zinc-50 underline decoration-white/25 underline-offset-[3px]'
+const SECRET = 'text-[var(--bkn-text-1)] underline decoration-[var(--bkn-edge-strong)] underline-offset-[3px]'
 
 /**
  * One block per line, with a hanging indent: a line too long for the panel
@@ -56,12 +56,12 @@ export function CliText({ text }: { text: string }) {
 function cliLine(line: string): ReactNode {
   return line.split(/(\s+)/).map((t, i) => {
     if (t === '' || /^\s+$/.test(t)) return <span key={i}>{t}</span>
-    let cls = 'text-zinc-400'
-    if (EXECS.has(t)) cls = 'text-zinc-100 font-medium'
-    else if (t === 'mcp' || t === 'add' || t === 'backenly' || t.startsWith('@backenly')) cls = 'text-zinc-300'
+    let cls = 'text-[var(--bkn-text-3)]'
+    if (EXECS.has(t)) cls = 'text-[var(--bkn-text-1)] font-medium'
+    else if (t === 'mcp' || t === 'add' || t === 'backenly' || t.startsWith('@backenly')) cls = 'text-[var(--bkn-text-2)]'
     else if (t === '--' || t === '-y' || t.startsWith('--')) cls = 'text-faint'
     else if (isSecret(t)) cls = SECRET
-    else if (isUuid(t)) cls = 'text-zinc-400'
+    else if (isUuid(t)) cls = 'text-[var(--bkn-text-3)]'
     return (
       <span key={i} className={cls}>
         {t}
@@ -86,7 +86,7 @@ function jsonLine(line: string): ReactNode {
     if (m[1] !== undefined) {
       const isKey = m[2] !== undefined
       const raw = m[1].slice(1, -1)
-      const cls = isKey ? 'text-zinc-200' : isSecret(raw) ? SECRET : 'text-zinc-400'
+      const cls = isKey ? 'text-[var(--bkn-text-2)]' : isSecret(raw) ? SECRET : 'text-[var(--bkn-text-3)]'
       nodes.push(
         <span key={k++} className={cls}>
           {m[1]}
@@ -128,12 +128,12 @@ export function CopyButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={copied ? 'Copied' : 'Copy'}
-      className={`inline-flex items-center gap-1.5 rounded-[6px] text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`inline-flex items-center gap-1.5 rounded-[6px] text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--bkn-focus-ring)] disabled:cursor-not-allowed disabled:opacity-40 ${
         compact ? 'h-[26px] w-[26px] justify-center' : 'h-[26px] px-2'
       } ${
         copied
-          ? 'text-zinc-300'
-          : 'text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100'
+          ? 'text-[var(--bkn-text-2)]'
+          : 'text-[var(--bkn-text-3)] hover:bg-[var(--bkn-surface-alt)] hover:text-[var(--bkn-text-1)]'
       }`}
       title={copied ? 'Copied' : 'Copy'}
     >
