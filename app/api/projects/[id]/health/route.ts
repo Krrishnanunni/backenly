@@ -7,14 +7,14 @@
 
 export const dynamic = 'force-dynamic'
 
-import { EVOLUTION_FINDING_TYPE, isEvolutionApprovalFinding } from '@/lib/core/types'
+import { EVOLUTION_FINDING_TYPE } from '@/lib/core/types'
 import { NextRequest, NextResponse } from 'next/server'
 import { withProjectValidation } from '@/lib/middleware/projectValidation'
 import { redactSecretParams } from '@/lib/mcp/withhold-secrets'
 import { withHeldActions } from '@/lib/operational-memory/held-action-targets'
 import { prisma } from '@/lib/db/prisma'
 import { sanitizeDiagnostic } from '@/lib/errors/diagnostic-sanitize'
-import { resolvePendingActionMemory } from '@/lib/operational-memory/ledger'
+import { dismissFinding } from '@/lib/core/finding-approval'
 import { summariseFinding } from '@/lib/core/finding-summaries'
 import { getLastLoopTickAt } from '@/lib/autonomy/loop-tick'
 import { countRepairs, recentlyResolved } from '@/lib/autonomy/resolution'
@@ -395,69 +395,10 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
       )
     }
 
-    const finding = await prisma.healthFinding.findFirst({
-      where: { id: findingId, projectId },
-      select: { id: true, type: true, severity: true, details: true },
-    })
-
-    if (!finding) {
-      return NextResponse.json({ error: 'Finding not found' }, { status: 404 })
-    }
-
-    // Declining an architecture change is a decision Backenly remembers, and
-    // it is made where approving it is: POST /architecture { action: 'dismiss' },
-    // at the same role floor. This route's floor is lower.
-    if (isEvolutionApprovalFinding(finding.type)) {
-      return NextResponse.json(
-        { error: 'Architecture changes are decided on the Autonomy page, by an organization admin.' },
-        { status: 409 },
-      )
-    }
-
-    const details = (finding.details ?? {}) as Record<string, unknown>
-    // The time is recorded so the closure can be told apart from a repair
-    // (lib/autonomy/resolution.ts) and placed on a timeline; who and when
-    // mark it a person's decision, which later scans keep
-    // (lib/core/finding-decisions.ts).
-    const { dismissalStamp } = await import('@/lib/core/finding-decisions')
-    const dismissed = { status: 'dismissed', details: { ...details, ...dismissalStamp(validated.userId) } as any }
-    await prisma.healthFinding.update({ where: { id: findingId }, data: dismissed })
-
-    // Keep the Memory timeline in step with the Review-Queue decision so a
-    // change the user acted on never lingers as "proposed" in the ledger.
-    await resolvePendingActionMemory({
-      projectId,
-      finding,
-      decision: 'dismissed',
-    })
-
-    // Tier-B diagnosis precision receipt: if this finding carried an autonomous
-    // diagnosis (escalation-diagnosis.ts), record that the human dismissed it.
-    // The accepted side is recorded where a fix is actually approved
-    // (/health/approve). Fire-and-forget.
-    const diagnosis = ((finding.details ?? {}) as Record<string, unknown>).diagnosis as
-      | { confidence?: string; model?: string }
-      | undefined
-    if (diagnosis) {
-      prisma.auditLog.create({
-        data: {
-          projectId,
-          action: 'AUTONOMY_DIAGNOSIS_OUTCOME',
-          type: 'autonomy',
-          details: JSON.stringify({
-            findingId,
-            findingType: finding.type,
-            outcome: 'rejected',
-            confidence: diagnosis.confidence ?? null,
-            model: diagnosis.model ?? null,
-            at: new Date().toISOString(),
-          }),
-          timestamp: new Date(),
-        },
-      }).catch(() => {})
-    }
-
-    return NextResponse.json({ success: true })
+    // Shared with the approval channels in Slack and Discord
+    // (lib/core/finding-approval.ts), which records it as this route does.
+    const { status, body: answer } = await dismissFinding({ projectId, findingId, userId: validated.userId })
+    return NextResponse.json(answer, { status })
   }, { floor: 'write' })
 }
 

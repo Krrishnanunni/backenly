@@ -4453,30 +4453,35 @@ model MaintenanceStepExecution {
   @@map("maintenance_step_executions")
 }
 
+// A project's Slack and Discord channels: where its approval cards, alerts and
+// digest are posted (lib/approvals/channels).
 model ProjectApprovalChannel {
-  id                       String   @id @default(uuid())
-  projectId                String   @unique
-  slackEnabled             Boolean  @default(false)
+  id                       String    @id @default(uuid())
+  projectId                String    @unique
+  slackEnabled             Boolean   @default(false)
   slackChannelId           String?
   slackHighRiskChannelId   String?
   slackAutonomyChannelId   String?
+  // Sealed under the platform's master key (JWTSecretManager.seal).
   slackBotTokenEnc         String?
   slackSigningSecretEnc    String?
-  discordEnabled           Boolean  @default(false)
+  discordEnabled           Boolean   @default(false)
   discordChannelId         String?
   discordHighRiskChannelId String?
   discordAutonomyChannelId String?
   discordBotTokenEnc       String?
   discordPublicKey         String?
+  // Discord user id -> the email of their Backenly account.
   discordUserMap           Json?
-  alertQuotaWarnings       Boolean  @default(true)
-  alertDeploys             Boolean  @default(false)
-  alertErrorSpikes         Boolean  @default(false)
-  digestEnabled            Boolean  @default(false)
-  digestFrequency          String   @default("weekly")
+  alertQuotaWarnings       Boolean   @default(true)
+  alertDeploys             Boolean   @default(false)
+  digestEnabled            Boolean   @default(false)
+  digestFrequency          String    @default("weekly") // daily | weekly
   lastDigestSentAt         DateTime?
-  createdAt                DateTime @default(now())
-  updatedAt                DateTime @updatedAt
+  // When a scheduler last claimed this project's digest, sent or not.
+  digestTriedAt            DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 

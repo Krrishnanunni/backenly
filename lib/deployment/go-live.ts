@@ -271,12 +271,10 @@ export async function goLive(
         },
       })
 
-      return { publicUrl, tablesUpdated: Object.keys(catalog.tables).length }
+      return { publicUrl }
     })
 
-    void import('@/lib/approvals/channels/alerts').then(({ notifyDeployPublished }) =>
-      notifyDeployPublished({ projectId, version: 1, tablesUpdated: result.tablesUpdated }).catch(() => {}),
-    )
+    void import('@/lib/approvals/channels/alerts').then((m) => m.announceDeploy(projectId, 1)).catch(() => {})
 
     return { kind: 'deployed', success: true, publicUrl: result.publicUrl, alreadyLive: false, version: 1 }
   } catch (err: any) {
@@ -415,17 +413,11 @@ export async function publishUpdate(
         },
       })
 
-      return { publicUrl, version: nextVersion, noChanges: false, tablesUpdated: Object.keys(catalog.tables).length }
+      return { publicUrl, version: nextVersion, noChanges: false }
     })
 
     if (!result.noChanges) {
-      void import('@/lib/approvals/channels/alerts').then(({ notifyDeployPublished }) =>
-        notifyDeployPublished({
-          projectId,
-          version: result.version || 1,
-          tablesUpdated: result.tablesUpdated ?? 0,
-        }).catch(() => {}),
-      )
+      void import('@/lib/approvals/channels/alerts').then((m) => m.announceDeploy(projectId, result.version)).catch(() => {})
     }
 
     return {

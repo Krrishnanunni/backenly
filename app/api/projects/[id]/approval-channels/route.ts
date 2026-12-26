@@ -1,34 +1,71 @@
 export const dynamic = 'force-dynamic'
 
-import { NextRequest, NextResponse } from 'next/server'
-import { withProjectAccess } from '@/lib/auth/route-protection'
-import { canAdministerProject } from '@/lib/edition/guard'
-import { prisma } from '@/lib/db/prisma'
-import { encrypt, decrypt } from '@/lib/services/encryption'
-import { postSlackApprovalCard } from '@/lib/approvals/channels/slack'
-import { postDiscordApprovalCard } from '@/lib/approvals/channels/discord'
-import { consoleApprovalUrl } from '@/lib/approvals/channels/types'
-import { resolvePublicBaseUrl } from '@/lib/services/public-url'
-
 /**
- * GET  /api/projects/[id]/approval-channels — Read masked Slack/Discord approval channel config
- * PUT  /api/projects/[id]/approval-channels — Save encrypted Slack/Discord config (Admin only)
- * POST /api/projects/[id]/approval-channels — Send a test interactive card (Admin only)
+ * A project's Slack and Discord approval channels (lib/approvals/channels).
+ *
+ * GET  the settings. Secrets are never sent back, only whether they are saved.
+ * PUT  save them. A field left out keeps its value, an empty one is cleared,
+ *      and an empty secret keeps the one that is saved.
+ * POST { channel: 'slack' | 'discord' }  post a test card there
+ *      { action: 'send_digest' }         post the digest now
+ *
+ * Saving and posting take an admin: these settings say who may approve what
+ * agents ask for.
  */
 
-function isMissingTable(err: unknown): boolean {
-  const e = err as { code?: string; meta?: { code?: string } } | null
-  return e?.code === 'P2021' || e?.meta?.code === '42P01'
-}
+import { NextRequest, NextResponse } from 'next/server'
+import type { ProjectApprovalChannel } from '@prisma/client'
+import { z } from 'zod'
+import { withProjectAccess } from '@/lib/auth/route-protection'
+import { prisma } from '@/lib/db/prisma'
+import { roleAtLeast } from '@/lib/edition'
+import { JWTSecretManager } from '@/lib/services/jwtSecretManager'
+import { sendDigest } from '@/lib/approvals/channels/alerts'
+import { testCard } from '@/lib/approvals/channels/cards'
+import { discordCard } from '@/lib/approvals/channels/discord'
+import { channelsOf, postTo } from '@/lib/approvals/channels/dispatcher'
+import { slackCard } from '@/lib/approvals/channels/slack'
+import { PLATFORM_NAME } from '@/lib/approvals/channels/types'
 
-export const GET = withProjectAccess(async (_req: NextRequest, { projectId }) => {
-  let row = null
-  try {
-    row = await prisma.projectApprovalChannel.findUnique({ where: { projectId } })
-  } catch (err) {
-    if (!isMissingTable(err)) throw err
-  }
-  return NextResponse.json({
+/** Text that is stored as nothing when it is cleared. */
+const text = (shape: RegExp, message: string) =>
+  z.string().trim().refine((v) => v === '' || shape.test(v), message).transform((v) => v || null)
+
+const slackChannel = text(/^[CGD][A-Z0-9]{6,24}$/, 'A Slack channel ID looks like C0123456789. It is at the end of the channel’s details.')
+const discordChannel = text(/^\d{15,25}$/, 'A Discord channel ID is a long number. Turn on Developer Mode, then right-click the channel and copy its ID.')
+const secret = z.string().trim().max(500, 'That is too long to be a token or a secret.')
+
+const Settings = z.object({
+  slackEnabled: z.boolean(),
+  slackChannelId: slackChannel,
+  slackHighRiskChannelId: slackChannel,
+  slackAutonomyChannelId: slackChannel,
+  slackBotToken: secret.refine((v) => v === '' || v.startsWith('xoxb-'), 'Slack’s bot token starts with xoxb-.'),
+  slackSigningSecret: secret,
+  discordEnabled: z.boolean(),
+  discordChannelId: discordChannel,
+  discordHighRiskChannelId: discordChannel,
+  discordAutonomyChannelId: discordChannel,
+  discordBotToken: secret,
+  discordPublicKey: text(/^[0-9a-fA-F]{64}$/, 'The Discord public key is 64 characters long, from the application’s General Information page.'),
+  discordUserMap: z
+    .record(
+      z.string().regex(/^\d{15,25}$/, 'A Discord user ID is a long number.'),
+      z.string().trim().toLowerCase().email('Enter the email the person signs in to Backenly with.'),
+    )
+    .refine((map) => Object.keys(map).length <= 200, 'At most 200 people can be listed.'),
+  alertQuotaWarnings: z.boolean(),
+  alertDeploys: z.boolean(),
+  digestEnabled: z.boolean(),
+  digestFrequency: z.enum(['daily', 'weekly']),
+}).partial()
+
+const refuse = (error: string, status = 400) => NextResponse.json({ error }, { status })
+/** Slack or Discord refused what the settings as saved asked for: an answer about them, not a fault of this server. */
+const NOT_TAKEN = 422
+
+function shown(row: ProjectApprovalChannel | null, admin: boolean) {
+  return {
     slackEnabled: row?.slackEnabled ?? false,
     slackChannelId: row?.slackChannelId ?? '',
     slackHighRiskChannelId: row?.slackHighRiskChannelId ?? '',
@@ -41,217 +78,74 @@ export const GET = withProjectAccess(async (_req: NextRequest, { projectId }) =>
     discordAutonomyChannelId: row?.discordAutonomyChannelId ?? '',
     discordPublicKey: row?.discordPublicKey ?? '',
     hasDiscordBotToken: !!row?.discordBotTokenEnc,
-    discordUserMap: (row?.discordUserMap as Record<string, string> | null) ?? {},
+    // People's emails: for the admins who keep the list.
+    discordUserMap: admin ? row?.discordUserMap ?? {} : {},
     alertQuotaWarnings: row?.alertQuotaWarnings ?? true,
     alertDeploys: row?.alertDeploys ?? false,
-    alertErrorSpikes: row?.alertErrorSpikes ?? false,
     digestEnabled: row?.digestEnabled ?? false,
     digestFrequency: row?.digestFrequency === 'daily' ? 'daily' : 'weekly',
-    lastDigestSentAt: row?.lastDigestSentAt ? row.lastDigestSentAt.toISOString() : null,
-  })
-})
+    lastDigestSentAt: row?.lastDigestSentAt?.toISOString() ?? null,
+  }
+}
+
+export const GET = withProjectAccess(async (_req: NextRequest, { project, projectId }) =>
+  NextResponse.json(shown(await channelsOf(projectId), roleAtLeast(project.callerRole, 'ADMIN'))))
 
 export const PUT = withProjectAccess(async (req: NextRequest, { user, projectId }) => {
-  if (!(await canAdministerProject(user.userId, projectId))) {
-    return NextResponse.json({ error: 'Only project admins can update approval channels.' }, { status: 403 })
-  }
-
-  let body: {
-    slackEnabled?: boolean
-    slackChannelId?: string
-    slackHighRiskChannelId?: string
-    slackAutonomyChannelId?: string
-    slackBotToken?: string
-    slackSigningSecret?: string
-    discordEnabled?: boolean
-    discordChannelId?: string
-    discordHighRiskChannelId?: string
-    discordAutonomyChannelId?: string
-    discordBotToken?: string
-    discordPublicKey?: string
-    discordUserMap?: Record<string, string>
-    alertQuotaWarnings?: boolean
-    alertDeploys?: boolean
-    alertErrorSpikes?: boolean
-    digestEnabled?: boolean
-    digestFrequency?: string
-  }
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
-  }
-
-  const existing = await prisma.projectApprovalChannel.findUnique({ where: { projectId } })
-
+  const parsed = Settings.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Invalid settings')
+  const { slackBotToken, slackSigningSecret, discordBotToken, ...settings } = parsed.data
   const data = {
-    slackEnabled: typeof body.slackEnabled === 'boolean' ? body.slackEnabled : (existing?.slackEnabled ?? false),
-    slackChannelId:
-      typeof body.slackChannelId === 'string' ? body.slackChannelId.trim() || null : existing?.slackChannelId ?? null,
-    slackHighRiskChannelId:
-      typeof body.slackHighRiskChannelId === 'string'
-        ? body.slackHighRiskChannelId.trim() || null
-        : existing?.slackHighRiskChannelId ?? null,
-    slackAutonomyChannelId:
-      typeof body.slackAutonomyChannelId === 'string'
-        ? body.slackAutonomyChannelId.trim() || null
-        : existing?.slackAutonomyChannelId ?? null,
-    slackBotTokenEnc:
-      typeof body.slackBotToken === 'string' && body.slackBotToken.trim()
-        ? encrypt(body.slackBotToken.trim())
-        : existing?.slackBotTokenEnc ?? null,
-    slackSigningSecretEnc:
-      typeof body.slackSigningSecret === 'string' && body.slackSigningSecret.trim()
-        ? encrypt(body.slackSigningSecret.trim())
-        : existing?.slackSigningSecretEnc ?? null,
-    discordEnabled:
-      typeof body.discordEnabled === 'boolean' ? body.discordEnabled : (existing?.discordEnabled ?? false),
-    discordChannelId:
-      typeof body.discordChannelId === 'string'
-        ? body.discordChannelId.trim() || null
-        : existing?.discordChannelId ?? null,
-    discordHighRiskChannelId:
-      typeof body.discordHighRiskChannelId === 'string'
-        ? body.discordHighRiskChannelId.trim() || null
-        : existing?.discordHighRiskChannelId ?? null,
-    discordAutonomyChannelId:
-      typeof body.discordAutonomyChannelId === 'string'
-        ? body.discordAutonomyChannelId.trim() || null
-        : existing?.discordAutonomyChannelId ?? null,
-    discordBotTokenEnc:
-      typeof body.discordBotToken === 'string' && body.discordBotToken.trim()
-        ? encrypt(body.discordBotToken.trim())
-        : existing?.discordBotTokenEnc ?? null,
-    discordPublicKey:
-      typeof body.discordPublicKey === 'string'
-        ? body.discordPublicKey.trim() || null
-        : existing?.discordPublicKey ?? null,
-    ...(body.discordUserMap && typeof body.discordUserMap === 'object'
-      ? { discordUserMap: body.discordUserMap }
-      : {}),
-    alertQuotaWarnings:
-      typeof body.alertQuotaWarnings === 'boolean'
-        ? body.alertQuotaWarnings
-        : (existing?.alertQuotaWarnings ?? true),
-    alertDeploys:
-      typeof body.alertDeploys === 'boolean'
-        ? body.alertDeploys
-        : (existing?.alertDeploys ?? false),
-    alertErrorSpikes:
-      typeof body.alertErrorSpikes === 'boolean'
-        ? body.alertErrorSpikes
-        : (existing?.alertErrorSpikes ?? false),
-    digestEnabled:
-      typeof body.digestEnabled === 'boolean'
-        ? body.digestEnabled
-        : (existing?.digestEnabled ?? false),
-    digestFrequency:
-      body.digestFrequency === 'daily' || body.digestFrequency === 'weekly'
-        ? body.digestFrequency
-        : (existing?.digestFrequency ?? 'weekly'),
+    ...settings,
+    ...(slackBotToken ? { slackBotTokenEnc: JWTSecretManager.seal(slackBotToken) } : {}),
+    ...(slackSigningSecret ? { slackSigningSecretEnc: JWTSecretManager.seal(slackSigningSecret) } : {}),
+    ...(discordBotToken ? { discordBotTokenEnc: JWTSecretManager.seal(discordBotToken) } : {}),
   }
 
-  const saved = await prisma.projectApprovalChannel.upsert({
-    where: { projectId },
-    create: { projectId, ...data },
-    update: data,
-  })
-
-  return NextResponse.json({
-    success: true,
-    slackEnabled: saved.slackEnabled,
-    slackChannelId: saved.slackChannelId ?? '',
-    slackHighRiskChannelId: saved.slackHighRiskChannelId ?? '',
-    slackAutonomyChannelId: saved.slackAutonomyChannelId ?? '',
-    hasSlackBotToken: !!saved.slackBotTokenEnc,
-    hasSlackSigningSecret: !!saved.slackSigningSecretEnc,
-    discordEnabled: saved.discordEnabled,
-    discordChannelId: saved.discordChannelId ?? '',
-    discordHighRiskChannelId: saved.discordHighRiskChannelId ?? '',
-    discordAutonomyChannelId: saved.discordAutonomyChannelId ?? '',
-    discordPublicKey: saved.discordPublicKey ?? '',
-    hasDiscordBotToken: !!saved.discordBotTokenEnc,
-    discordUserMap: (saved.discordUserMap as Record<string, string> | null) ?? {},
-    alertQuotaWarnings: saved.alertQuotaWarnings,
-    alertDeploys: saved.alertDeploys,
-    alertErrorSpikes: saved.alertErrorSpikes,
-    digestEnabled: saved.digestEnabled,
-    digestFrequency: saved.digestFrequency === 'daily' ? 'daily' : 'weekly',
-    lastDigestSentAt: saved.lastDigestSentAt ? saved.lastDigestSentAt.toISOString() : null,
-  })
-})
-
-export const POST = withProjectAccess(async (req: NextRequest, { user, project, projectId }) => {
-  if (!(await canAdministerProject(user.userId, projectId))) {
-    return NextResponse.json({ error: 'Only project admins can test approval channels.' }, { status: 403 })
+  const before = await channelsOf(projectId)
+  const next = { ...before, ...data }
+  if (next.slackEnabled && !(next.slackChannelId && next.slackBotTokenEnc && next.slackSigningSecretEnc)) {
+    return refuse('Slack needs a channel ID, a bot token and a signing secret before it can be on.')
+  }
+  if (next.discordEnabled && !(next.discordChannelId && next.discordBotTokenEnc && next.discordPublicKey)) {
+    return refuse('Discord needs a channel ID, a bot token and the application’s public key before it can be on.')
   }
 
-  let body: {
-    channel?: 'slack' | 'discord'
-    action?: 'send_digest'
-  }
-  try {
-    body = await req.json()
-  } catch {
-    body = {}
-  }
+  const saved = await prisma.projectApprovalChannel.upsert({ where: { projectId }, create: { projectId, ...data }, update: data })
+  const changed = (Object.keys(data) as Array<keyof typeof data>).filter(
+    (key) => JSON.stringify(data[key]) !== JSON.stringify(before?.[key] ?? null),
+  )
+  await prisma.auditLog.create({
+    data: {
+      projectId,
+      userId: user.userId,
+      userEmail: user.email,
+      action: 'APPROVAL_CHANNELS_UPDATED',
+      type: 'project',
+      // Which settings, never their values.
+      details: JSON.stringify({ changed }),
+      timestamp: new Date(),
+    },
+  }).catch(() => {})
+  return NextResponse.json(shown(saved, true))
+}, { floor: 'administer' })
 
-  const forwardedHost = req.headers.get('x-forwarded-host')
-  const forwardedProto = req.headers.get('x-forwarded-proto') || 'https'
-  const originHeader = req.headers.get('origin')
-  const baseUrl =
-    originHeader?.startsWith('https://')
-      ? originHeader
-      : forwardedHost
-        ? `${forwardedProto}://${forwardedHost}`
-        : resolvePublicBaseUrl(req)
+export const POST = withProjectAccess(async (req: NextRequest, { projectId }) => {
+  const body = (await req.json().catch(() => null)) as { channel?: unknown; action?: unknown } | null
+  const row = await channelsOf(projectId)
 
-  if (body.action === 'send_digest') {
-    const { sendProjectDigest } = await import('@/lib/approvals/channels/alerts')
-    const res = await sendProjectDigest(projectId, undefined, baseUrl)
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: ('error' in res && res.error) || 'Failed to send digest' },
-        { status: 400 },
-      )
-    }
-    return NextResponse.json(res)
+  if (body?.action === 'send_digest') {
+    if (!row || (!row.slackEnabled && !row.discordEnabled)) return refuse('Turn Slack or Discord on and save before sending a digest.')
+    return (await sendDigest(row))
+      ? NextResponse.json({ ok: true })
+      : refuse('No channel took the digest. Send a test card to see why.', NOT_TAKEN)
   }
 
-  const cfg = await prisma.projectApprovalChannel.findUnique({ where: { projectId } })
-  if (!cfg) {
-    return NextResponse.json({ error: 'Approval channels not configured yet.' }, { status: 400 })
-  }
-
-  const testPayload = {
-    kind: 'mcp' as const,
-    projectId,
-    projectName: project.name,
-    approvalId: 'test-card',
-    title: 'Test Approval Card',
-    summary: 'Connectivity check from Backenly Project Settings. No database changes are queued.',
-    sqlOrDetails: '-- SELECT 1; (test card only)',
-    requestedBy: user.email,
-    riskLevel: 'normal' as const,
-    handoverSupported: true,
-    consoleUrl: consoleApprovalUrl(projectId, 'mcp', baseUrl),
-  }
-
-  if (body.channel === 'slack') {
-    if (!cfg.slackBotTokenEnc || !cfg.slackChannelId) {
-      return NextResponse.json({ error: 'Slack Bot Token and Channel ID are required.' }, { status: 400 })
-    }
-    const res = await postSlackApprovalCard(decrypt(cfg.slackBotTokenEnc), cfg.slackChannelId, testPayload)
-    return NextResponse.json(res, { status: res.ok ? 200 : 502 })
-  }
-
-  if (body.channel === 'discord') {
-    if (!cfg.discordBotTokenEnc || !cfg.discordChannelId) {
-      return NextResponse.json({ error: 'Discord Bot Token and Channel ID are required.' }, { status: 400 })
-    }
-    const res = await postDiscordApprovalCard(decrypt(cfg.discordBotTokenEnc), cfg.discordChannelId, testPayload)
-    return NextResponse.json(res, { status: res.ok ? 200 : 502 })
-  }
-
-  return NextResponse.json({ error: 'Specify channel: "slack" or "discord".' }, { status: 400 })
-})
+  const platform = body?.channel
+  if (platform !== 'slack' && platform !== 'discord') return refuse('Say which channel to test: "slack" or "discord".')
+  const name = PLATFORM_NAME[platform]
+  if (!row || !(platform === 'slack' ? row.slackEnabled : row.discordEnabled)) return refuse(`Turn ${name} on and save before sending a test card.`)
+  const card = await testCard(projectId)
+  const refusal = await postTo(row, platform, card.routing, { slack: () => slackCard(card), discord: () => discordCard(card) })
+  return refusal ? refuse(`${name} did not take the card: ${refusal}`, NOT_TAKEN) : NextResponse.json({ ok: true })
+}, { floor: 'administer' })

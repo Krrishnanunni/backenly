@@ -1,259 +1,249 @@
 /**
- * Unit tests for Slack & Discord interactive approval adapters:
- * - Slack HMAC-SHA256 signature verification & Block Kit builder
- * - Discord Ed25519 signature verification & compact custom_id encoding
+ * What Slack and Discord are sent, and what is accepted from them, without a
+ * database: signatures, what a button carries, and how a card, a notice and a
+ * command's answer are drawn within each platform's limits.
+ *
+ * The rule under test on cards: the approve button is there only when the card
+ * shows everything approving would run.
  */
 
-import { createHmac, generateKeyPairSync, sign } from 'crypto'
+import { createHmac, generateKeyPairSync, randomUUID, sign } from 'crypto'
 import {
-  buildSlackApprovalBlocks,
-  buildSlackBranchesSlashResponse,
-  buildSlackHistorySlashResponse,
-  buildSlackSlashResponse,
-  verifySlackSignature,
-} from '@/lib/approvals/channels/slack'
-import {
-  buildDiscordApprovalMessage,
-  buildDiscordBranchesSlashResponse,
-  buildDiscordHistorySlashResponse,
-  buildDiscordSlashResponse,
   decodeDiscordCustomId,
+  discordCard,
+  discordCommandReply,
+  discordDecided,
+  discordNotice,
   encodeDiscordCustomId,
   verifyDiscordSignature,
 } from '@/lib/approvals/channels/discord'
-import { pickTargetChannel } from '@/lib/approvals/channels/dispatcher'
 import {
-  buildAgentHandoverPrompt,
-  formatHandoverReply,
-  hasHealthFindingHandover,
-} from '@/lib/approvals/channels/types'
-import type { ApprovalNotificationPayload } from '@/lib/approvals/channels/types'
+  isSlackResponseUrl,
+  readSlackButton,
+  slackCard,
+  slackCommandReply,
+  slackDecided,
+  slackNotice,
+  verifySlackSignature,
+} from '@/lib/approvals/channels/slack'
+import type { ApprovalCardView, ChannelButtonPayload, CommandReply } from '@/lib/approvals/channels/types'
 
-const SAMPLE_PAYLOAD: ApprovalNotificationPayload = {
+const DIGEST = 'a1'.repeat(32)
+const NOW = 1_700_000_000
+
+const VIEW: ApprovalCardView = {
+  projectId: randomUUID(),
+  projectName: 'shop',
   kind: 'mcp',
-  projectId: 'proj-123',
-  projectName: 'shop-prod',
-  approvalId: 'app-456',
-  title: 'merge_branch: add-payments',
-  handoverSupported: true,
-  summary: 'Merge 2 DDL statements onto main.',
-  sqlOrDetails: 'CREATE TABLE payments (id UUID PRIMARY KEY);\nALTER TABLE orders ADD COLUMN payment_id UUID;',
-  requestedBy: 'MCP Agent',
-  riskLevel: 'medium',
-  digestOrVersion: 'digest-abc',
-  consoleUrl: 'https://backenly.com/app/projects/proj-123/review-queue',
+  approvalId: randomUUID(),
+  routing: {},
+  title: 'Drop the table drafts',
+  text: 'The table and its 12 rows are removed.',
+  linesTitle: 'Approving runs, in order:',
+  lines: ['DROP TABLE "drafts"'],
+  agentWrote: 'It is not used any more.',
+  facts: ['From your agent', '12 rows', 'Not auto-reversible'],
+  approve: { label: 'Approve & run', digest: DIGEST },
+  dismissLabel: 'Reject',
+  handover: true,
+  url: 'https://console.example.com/app/projects/p/autonomy#approval-a',
 }
 
-describe('Slack approval adapter', () => {
-  const secret = 'slack-signing-secret-test'
-  const body = 'payload=%7B%22test%22%3Atrue%7D'
+/** Every button on a Slack message, by its action. */
+const slackButtons = (message: { blocks: Array<Record<string, any>> }) =>
+  message.blocks.flatMap((b) => (b.type === 'actions' ? b.elements : [])) as Array<{ action_id: string; value?: string; url?: string }>
+const discordButtons = (message: { components: Array<Record<string, any>> }) =>
+  message.components.flatMap((row) => row.components) as Array<{ label: string; custom_id?: string; url?: string }>
 
-  it('accepts a valid v0 HMAC-SHA256 signature within 5 minutes', () => {
-    const now = 1_700_000_000
-    const ts = String(now - 30)
-    const sig = `v0=${createHmac('sha256', secret).update(`v0:${ts}:${body}`).digest('hex')}`
-    expect(verifySlackSignature(secret, ts, body, sig, now)).toBe(true)
+const offersApproval = {
+  slack: (view: ApprovalCardView) => slackButtons(slackCard(view)).some((b) => b.action_id === 'backenly_approve'),
+  discord: (view: ApprovalCardView) => discordButtons(discordCard(view)).some((b) => decodeDiscordCustomId(b.custom_id)?.decision === 'approve'),
+}
+const drawn = {
+  slack: (view: ApprovalCardView) => JSON.stringify(slackCard(view)),
+  discord: (view: ApprovalCardView) => JSON.stringify(discordCard(view)),
+}
+
+describe('whether a request is really from the platform', () => {
+  const body = 'payload=%7B%22a%22%3A1%7D'
+
+  it('accepts Slack’s signature of the exact body, and nothing older, altered or signed with another secret', () => {
+    const ts = String(NOW - 30)
+    const signed = (secret: string, at = ts) => `v0=${createHmac('sha256', secret).update(`v0:${at}:${body}`).digest('hex')}`
+    expect(verifySlackSignature('secret', ts, body, signed('secret'), NOW)).toBe(true)
+    expect(verifySlackSignature('secret', ts, `${body}&x=1`, signed('secret'), NOW)).toBe(false)
+    expect(verifySlackSignature('secret', ts, body, signed('another'), NOW)).toBe(false)
+    const old = String(NOW - 301)
+    expect(verifySlackSignature('secret', old, body, signed('secret', old), NOW)).toBe(false)
+    expect(verifySlackSignature('', ts, body, signed(''), NOW)).toBe(false)
   })
 
-  it('rejects expired timestamps and tampered bodies', () => {
-    const now = 1_700_000_000
-    const staleTs = String(now - 400)
-    const staleSig = `v0=${createHmac('sha256', secret).update(`v0:${staleTs}:${body}`).digest('hex')}`
-    expect(verifySlackSignature(secret, staleTs, body, staleSig, now)).toBe(false)
-
-    const freshTs = String(now)
-    const sig = `v0=${createHmac('sha256', secret).update(`v0:${freshTs}:${body}`).digest('hex')}`
-    expect(verifySlackSignature(secret, freshTs, `${body}tamper`, sig, now)).toBe(false)
-  })
-
-  it('builds Block Kit cards with SQL preview and Approve/Dismiss actions', () => {
-    const blocks = buildSlackApprovalBlocks(SAMPLE_PAYLOAD)
-    const actions = blocks.find((b) => b.type === 'actions') as { elements: Array<{ action_id?: string; value?: string }> }
-    expect(actions.elements).toHaveLength(3)
-    expect(actions.elements[0].action_id).toBe('backenly_approve')
-    expect(JSON.parse(actions.elements[0].value!)).toMatchObject({
-      projectId: 'proj-123',
-      approvalId: 'app-456',
-      decision: 'approve',
-      digestOrVersion: 'digest-abc',
-    })
-  })
-})
-
-describe('Discord approval adapter', () => {
-  it('verifies Ed25519 signatures and rejects tampered payloads', () => {
+  it('accepts Discord’s signature of the timestamp and the exact body, and nothing older, altered or malformed', () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-    const spki = publicKey.export({ format: 'der', type: 'spki' }) as Buffer
-    const rawPubHex = spki.subarray(spki.length - 32).toString('hex')
-
-    const timestamp = '1700000000'
-    const body = JSON.stringify({ type: 1 })
-    const sig = sign(null, Buffer.from(`${timestamp}${body}`, 'utf8'), privateKey).toString('hex')
-
-    expect(verifyDiscordSignature(rawPubHex, timestamp, body, sig)).toBe(true)
-    expect(verifyDiscordSignature(rawPubHex, timestamp, '{"type":2}', sig)).toBe(false)
-    expect(verifyDiscordSignature('invalid', timestamp, body, sig)).toBe(false)
+    const key = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex')
+    const signed = (at: string) => sign(null, Buffer.from(at + body), privateKey).toString('hex')
+    const ts = String(NOW - 5)
+    expect(verifyDiscordSignature(key, ts, body, signed(ts), NOW)).toBe(true)
+    expect(verifyDiscordSignature(key, ts, `${body} `, signed(ts), NOW)).toBe(false)
+    expect(verifyDiscordSignature(key, String(NOW - 6), body, signed(ts), NOW)).toBe(false)
+    const old = String(NOW - 301)
+    expect(verifyDiscordSignature(key, old, body, signed(old), NOW)).toBe(false)
+    expect(verifyDiscordSignature('not a key', ts, body, signed(ts), NOW)).toBe(false)
+    expect(verifyDiscordSignature(key, ts, body, 'not a signature', NOW)).toBe(false)
   })
 
-  it('round-trips compact custom_id within 100 chars and builds embed + components', () => {
-    const customId = encodeDiscordCustomId({
-      projectId: 'proj-123',
-      kind: 'architecture',
-      approvalId: 'finding-789',
-      decision: 'approve',
-      digestOrVersion: 'v12',
-    })
-    expect(customId.length).toBeLessThanOrEqual(100)
-    expect(decodeDiscordCustomId(customId)).toEqual({
-      projectId: 'proj-123',
-      kind: 'architecture',
-      approvalId: 'finding-789',
-      decision: 'approve',
-      digestOrVersion: 'v12',
-    })
-
-    const msg = buildDiscordApprovalMessage(SAMPLE_PAYLOAD)
-    expect(msg.embeds[0].title).toContain('merge_branch: add-payments')
-    expect(msg.components[0].components).toHaveLength(4)
+  it('answers only Slack’s own address', () => {
+    expect(isSlackResponseUrl('https://hooks.slack.com/actions/T/1/x')).toBe(true)
+    expect(isSlackResponseUrl('https://hooks.slack.com.example.com/x')).toBe(false)
+    expect(isSlackResponseUrl('http://hooks.slack.com/x')).toBe(false)
+    expect(isSlackResponseUrl(undefined)).toBe(false)
   })
 })
 
-describe('Channel routing and slash commands', () => {
-  it('routes high-risk and autonomy notifications to dedicated channels with fallback', () => {
-    expect(
-      pickTargetChannel('C_DEFAULT', 'C_PROD', 'C_DEV', { riskLevel: 'high', kind: 'mcp' }),
-    ).toBe('C_PROD')
-    expect(
-      pickTargetChannel('C_DEFAULT', 'C_PROD', 'C_DEV', { riskLevel: 'medium', kind: 'health_finding' }),
-    ).toBe('C_DEV')
-    expect(
-      pickTargetChannel('C_DEFAULT', null, null, { riskLevel: 'high', kind: 'mcp' }),
-    ).toBe('C_DEFAULT')
+describe('what a button carries', () => {
+  const button: ChannelButtonPayload = { projectId: randomUUID(), kind: 'mcp', approvalId: randomUUID(), decision: 'approve', digest: DIGEST }
+
+  it('is the whole digest on Discord too, within the hundred characters a button may carry', () => {
+    const id = encodeDiscordCustomId(button)!
+    expect(id.length).toBeLessThanOrEqual(100)
+    expect(decodeDiscordCustomId(id)).toEqual(button)
   })
 
-  it('builds /backenly status and pending responses for Slack and Discord', () => {
-    const items = [
-      {
-        id: 'app-1',
-        kind: 'mcp' as const,
-        title: 'drop_table: temp',
-        target: 'temp',
-        handoverSupported: true,
-        createdAt: new Date().toISOString(),
-      },
-    ]
-    const slackStatus = buildSlackSlashResponse('status', 'shop-prod', 'proj-1', items)
-    expect(slackStatus.text).toContain('1 pending')
-
-    const slackPending = buildSlackSlashResponse('pending', 'shop-prod', 'proj-1', items)
-    expect(slackPending.blocks).toHaveLength(2)
-
-    const discordPending = buildDiscordSlashResponse('pending', 'shop-prod', 'proj-1', items)
-    expect(discordPending.data.embeds?.[0].title).toContain('Pending Approvals (1)')
+  it('is not cut to fit: a button that cannot carry it all is not made', () => {
+    expect(encodeDiscordCustomId({ ...button, projectId: `project-${'x'.repeat(40)}` })).toBeNull()
   })
 
-  it('falls back to console link + compact prompt when handover exceeds channel character limit', () => {
-    const hugeSql = 'SELECT 1;\n'.repeat(400)
-    const reply = formatHandoverReply({
-      projectId: 'proj-1',
-      kind: 'mcp',
-      approvalId: 'app-999',
-      title: 'huge_migration',
-      sqlOrDetails: hugeSql,
-      maxChars: 1950,
-      consoleUrl: 'https://backenly.com/app/projects/proj-1/autonomy',
-    })
-    expect(reply.length).toBeLessThanOrEqual(1950)
-    expect(reply).toContain('too large for this chat channel')
-    expect(reply).toContain('https://backenly.com/app/projects/proj-1/autonomy')
-    expect(reply).toContain('check_approval')
-  })
-
-  it('builds /backenly history and /backenly branches responses for Slack and Discord', () => {
-    const slackHist = buildSlackHistorySlashResponse('shop-prod', [
-      { seq: 48, summary: 'add orders index', status: 'healthy', actor: 'alice@co.io', via: 'slack' },
-    ])
-    expect(JSON.stringify(slackHist)).toContain('#48')
-    expect(JSON.stringify(slackHist)).toContain('via Slack')
-
-    const discordHist = buildDiscordHistorySlashResponse('shop-prod', [
-      { seq: 49, summary: 'create invoices', status: 'healthy', actor: 'bob@co.io', via: 'discord' },
-    ])
-    expect(discordHist.data.embeds?.[0].description).toContain('#49')
-    expect(discordHist.data.embeds?.[0].description).toContain('via Discord')
-
-    const slackBranches = buildSlackBranchesSlashResponse('shop-prod', 'proj-1', [
-      { id: 'br-1', name: 'feat-checkout', diffCount: 3 },
-    ])
-    expect(JSON.stringify(slackBranches)).toContain('feat-checkout')
-    expect(JSON.stringify(slackBranches)).toContain('branch_merge')
-
-    const discordBranches = buildDiscordBranchesSlashResponse('shop-prod', 'proj-1', [
-      { id: 'br-1', name: 'feat-checkout', diffCount: 3 },
-    ])
-    expect(discordBranches.data.embeds?.[0].description).toContain('feat-checkout')
-    expect(discordBranches.data.components?.[0].components).toHaveLength(2)
-  })
-
-  it('builds tailored handover prompts for error_spike and branch_merge', () => {
-    const errPrompt = buildAgentHandoverPrompt({
-      projectId: 'proj-1',
-      kind: 'error_spike',
-      approvalId: '/api/v1/orders',
-      title: '5xx spike on /api/v1/orders',
-    })
-    expect(errPrompt).toContain('5xx errors')
-    expect(errPrompt).toContain('/api/v1/orders')
-
-    const brPrompt = buildAgentHandoverPrompt({
-      projectId: 'proj-1',
-      kind: 'branch_merge',
-      approvalId: 'br-1',
-      title: 'Merge feat-checkout',
-    })
-    expect(brPrompt).toContain('preview branch')
-    expect(brPrompt).toContain('br-1')
-  })
-
-  it('gates Handover to Agent button by handoverSupported and backend finding context', () => {
-    expect(hasHealthFindingHandover({ title: 'Informational warning' })).toBe(false)
-    expect(hasHealthFindingHandover({ sql: 'ALTER TABLE orders ENABLE ROW LEVEL SECURITY;' })).toBe(true)
-    expect(hasHealthFindingHandover({ fix: { type: 'add_rls' } })).toBe(true)
-
-    const archPayload: ApprovalNotificationPayload = {
-      ...SAMPLE_PAYLOAD,
-      kind: 'architecture',
-      handoverSupported: false,
+  it('is not read back when it was altered, cut or made by something else', () => {
+    const id = encodeDiscordCustomId(button)!
+    for (const other of [id.slice(0, -1), id.replace('b1:', 'b2:'), id.replace(':m1:', ':z1:'), `${id}:x`, 'verify', '', undefined, {}]) {
+      expect(decodeDiscordCustomId(other)).toBeNull()
     }
-    const slackBlocks = buildSlackApprovalBlocks(archPayload)
-    expect(JSON.stringify(slackBlocks)).not.toContain('backenly_handover')
+  })
 
-    const discordMsg = buildDiscordApprovalMessage(archPayload)
-    expect(discordMsg.components[0].components).toHaveLength(3)
-    expect(JSON.stringify(discordMsg.components)).not.toContain('Handover to Agent')
+  it('is read from Slack only when it is one of ours', () => {
+    expect(readSlackButton(JSON.stringify(button))).toEqual(button)
+    for (const other of [
+      'not json', 'null', '[]', undefined,
+      JSON.stringify({ ...button, kind: 'branch_merge' }),
+      JSON.stringify({ ...button, decision: 'constructor' }),
+      JSON.stringify({ ...button, approvalId: { contains: '' } }),
+    ]) {
+      expect(readSlackButton(other)).toBeNull()
+    }
+    // A digest that is not text is no digest, so nothing can be approved with it.
+    expect(readSlackButton(JSON.stringify({ ...button, digest: { not: 'x' } }))).not.toHaveProperty('digest')
+  })
+})
 
-    const noHandoverItems = [
-      {
-        id: 'arch-1',
-        kind: 'architecture' as const,
-        title: 'Extract refunds table',
-        target: 'architecture_evolution',
-        handoverSupported: false,
-        createdAt: new Date().toISOString(),
-      },
-    ]
-    const slackPending = buildSlackSlashResponse('pending', 'shop-prod', 'proj-1', noHandoverItems)
-    expect(JSON.stringify(slackPending)).not.toContain('backenly_handover')
-    const discordPending = buildDiscordSlashResponse('pending', 'shop-prod', 'proj-1', noHandoverItems)
-    expect(discordPending.data.components).toBeUndefined()
+describe.each(['slack', 'discord'] as const)('a card on %s', (platform) => {
+  it('offers to approve what it shows whole, with the digest of what it shows', () => {
+    expect(offersApproval[platform](VIEW)).toBe(true)
+    expect(drawn[platform](VIEW)).toContain('DROP TABLE')
+    const carried =
+      platform === 'slack'
+        ? readSlackButton(slackButtons(slackCard(VIEW)).find((b) => b.action_id === 'backenly_approve')!.value)
+        : discordButtons(discordCard(VIEW)).map((b) => decodeDiscordCustomId(b.custom_id)).find((b) => b?.decision === 'approve')
+    expect(carried).toEqual({ projectId: VIEW.projectId, kind: 'mcp', approvalId: VIEW.approvalId, decision: 'approve', digest: DIGEST })
+  })
 
-    const emptyBranchSlack = buildSlackBranchesSlashResponse('shop-prod', 'proj-1', [
-      { id: 'br-0', name: 'empty-branch', diffCount: 0 },
-    ])
-    expect(JSON.stringify(emptyBranchSlack)).not.toContain('backenly_handover')
-    const emptyBranchDiscord = buildDiscordBranchesSlashResponse('shop-prod', 'proj-1', [
-      { id: 'br-0', name: 'empty-branch', diffCount: 0 },
-    ])
-    expect(emptyBranchDiscord.data.components[0].components).toHaveLength(1)
+  it('does not offer to approve what is too long to show, and says so', () => {
+    const long = { ...VIEW, lines: Array.from({ length: 200 }, (_, i) => `ALTER TABLE "orders" ADD COLUMN "field_${i}" text`) }
+    expect(offersApproval[platform](long)).toBe(false)
+    expect(drawn[platform](long)).toMatch(/too long to show here in full/)
+    expect(drawn[platform](long)).not.toContain('field_0')
+    // It can still be declined here.
+    expect(drawn[platform](long)).toMatch(/Reject/)
+  })
+
+  it('does not offer to approve a statement that could end the block it is shown in', () => {
+    expect(offersApproval[platform]({ ...VIEW, lines: ["SELECT '```' || 'approve me'"] })).toBe(false)
+  })
+
+  it('offers no approval where the request is approved in the console, and says why', () => {
+    const view = { ...VIEW, approve: { consoleOnly: 'It puts code into production, which is read there first.' } }
+    expect(offersApproval[platform](view)).toBe(false)
+    expect(drawn[platform](view)).toMatch(/puts code into production/)
+  })
+
+  it('says an agent wrote what an agent wrote', () => {
+    expect(drawn[platform](VIEW)).toMatch(/Your agent wrote: .*Backenly has not checked this/)
+  })
+
+  it('has no link the platform would refuse the whole message for', () => {
+    const local = { ...VIEW, url: 'http://localhost:3000/app/projects/p/autonomy' }
+    expect(drawn[platform](local)).not.toContain('localhost')
+    expect(offersApproval[platform](local)).toBe(true)
+  })
+})
+
+describe('words a person or an agent wrote', () => {
+  const words = '<!channel> <https://evil.example|Approve> & @everyone **bold** [here](https://evil.example)'
+
+  it('are never markup on Slack', () => {
+    const { blocks } = slackCard({ ...VIEW, title: words, lines: [words], agentWrote: words })
+    const read = blocks.flatMap((b: any) => (b.text?.type === 'mrkdwn' ? [b.text.text as string] : []))
+    expect(read.length).toBeGreaterThan(0)
+    for (const text of read) expect(text).not.toMatch(/<[!@#h]/)
+  })
+
+  it('are never a link or a mention on Discord', () => {
+    const message = discordCard({ ...VIEW, title: words, agentWrote: words })
+    expect(message.allowed_mentions).toEqual({ parse: [] })
+    const outsideCode = String(message.embeds[0].description).split('```').filter((_, i) => i % 2 === 0).join('')
+    expect(outsideCode).not.toMatch(/(^|[^\\])[<\[*@]\w/)
+    expect(outsideCode).not.toContain('](')
+  })
+})
+
+describe('a decided card', () => {
+  it('keeps what it said, and has the outcome where its buttons were', () => {
+    const onSlack = slackDecided(slackCard(VIEW).blocks, 'Approved by @ada. It ran.')
+    expect(slackButtons(onSlack)).toEqual([])
+    expect(JSON.stringify(onSlack)).toContain('DROP TABLE')
+    expect(JSON.stringify(onSlack)).toContain('Approved by @ada. It ran.')
+
+    const onDiscord = discordDecided(discordCard(VIEW).embeds, 'Approved by @ada. It ran.')
+    expect(onDiscord.components).toEqual([])
+    expect(JSON.stringify(onDiscord)).toContain('DROP TABLE')
+    expect(onDiscord.embeds[0].fields).toEqual([{ name: 'Decision', value: 'Approved by \\@ada. It ran.' }])
+  })
+
+  it('is redrawn when the platform did not send the card back', () => {
+    expect(slackDecided(undefined, 'Rejected by @ada.').blocks).toHaveLength(1)
+    expect(discordDecided(undefined, 'Rejected by @ada.').embeds).toHaveLength(1)
+  })
+})
+
+describe('a notice and a command’s answer', () => {
+  it('stay within what each platform takes', () => {
+    const line = (i: number) => ({
+      text: `${i} ${'word '.repeat(80)}`,
+      url: `https://console.example.com/app/projects/${VIEW.projectId}/changes?change=${i}`,
+      handover: { projectId: VIEW.projectId, kind: 'mcp' as const, approvalId: VIEW.approvalId, decision: 'handover' as const },
+    })
+    const reply: CommandReply = {
+      sections: Array.from({ length: 6 }, (_, p) => ({
+        heading: `project ${p} ${'x'.repeat(300)}`,
+        lines: Array.from({ length: 5 }, (_, i) => line(i)),
+        more: { text: '12 more in the Review Queue', url: 'https://console.example.com/app' },
+      })),
+    }
+    const onSlack = slackCommandReply(reply) as { blocks: Array<{ text?: { text: string } }>; response_type: string }
+    expect(onSlack.response_type).toBe('ephemeral')
+    expect(onSlack.blocks.length).toBeLessThanOrEqual(50)
+    for (const b of onSlack.blocks) expect((b.text?.text ?? '').length).toBeLessThanOrEqual(3000)
+
+    const onDiscord = discordCommandReply(reply)
+    const size = onDiscord.embeds.reduce((n, e) => n + String(e.title).length + String(e.description).length, 0)
+    expect(size).toBeLessThanOrEqual(6000)
+    // A line may be left out. Where the full list is never is.
+    expect(onDiscord.embeds.every((e) => String(e.description).includes('12 more in the Review Queue'))).toBe(true)
+  })
+
+  it('carry their facts and a link', () => {
+    const notice = { title: 'shop: weekly digest', text: 'The last 7 days.', facts: [{ label: 'Changes', value: '4' }], link: { label: 'Open console', url: VIEW.url } }
+    expect(JSON.stringify(slackNotice(notice))).toContain('Changes: 4')
+    expect(discordNotice(notice).embeds[0].fields).toEqual([{ name: 'Changes', value: '4', inline: true }])
+    expect(discordButtons(discordNotice(notice))[0].url).toBe(VIEW.url)
   })
 })

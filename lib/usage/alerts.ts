@@ -159,29 +159,11 @@ async function notify(
     },
   })
 
-  const pct = level === 'cap' ? 100 : Number(level)
-  if (Number.isFinite(pct) && pct >= 80) {
-    void Promise.all([
-      import('./account'),
-      import('@/lib/approvals/channels/alerts'),
-    ])
-      .then(async ([{ accountProjectsWhere }, { notifyQuotaWarning }]) => {
-        const projects = await prisma.project.findMany({
-          where: accountProjectsWhere(billingAccountId),
-          select: { id: true },
-        })
-        await Promise.all(
-          projects.map((p) =>
-            notifyQuotaWarning({
-              projectId: p.id,
-              resource,
-              percentUsed: pct,
-              currentValue: usedLabel,
-              limitValue: limitLabel,
-            }).catch(() => {}),
-          ),
-        )
-      })
+  // The spend limit is money, which stays between Backenly and the account's
+  // owner: a channel is told about the quotas its projects share.
+  if (axis !== 'spend' && level !== '50') {
+    void import('@/lib/approvals/channels/alerts')
+      .then((m) => m.announceUsage(billingAccountId, { resource, level, used: usedLabel, limit: limitLabel }))
       .catch(() => {})
   }
 }

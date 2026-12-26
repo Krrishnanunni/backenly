@@ -323,4 +323,9 @@ export async function runPlatformSystemTasks(): Promise<void> {
   await ensureSystemCleanupJobs().catch(err =>
     console.error('[SystemTasks] cleanup provisioning failed:', err?.message)
   )
+
+  // 5. Post the Slack and Discord digests that are due
+  await import('@/lib/approvals/channels/alerts').then(m => m.runDueDigests()).catch(err =>
+    console.error('[SystemTasks] approval channel digests failed:', err?.message)
+  )
 }

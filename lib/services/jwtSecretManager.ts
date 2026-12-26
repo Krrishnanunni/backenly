@@ -153,6 +153,21 @@ export class JWTSecretManager {
   }
 
   /**
+   * Another credential a project keeps, under the same master key and in the
+   * same format: its Slack and Discord bot tokens (lib/approvals/channels/dispatcher.ts).
+   * The master key is the one every service holds, the regions' workers
+   * included, and production does not start without it.
+   */
+  static seal(credential: string): string {
+    return this.encrypt(credential)
+  }
+
+  /** A credential `seal` encrypted. Throws when the master key is not the one it was sealed with. */
+  static open(sealed: string): string {
+    return this.decrypt(sealed)
+  }
+
+  /**
    * Resolve a stored jwtSecret value to its plaintext signing key.
    *
    * Handles three cases:
