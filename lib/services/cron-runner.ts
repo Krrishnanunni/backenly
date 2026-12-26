@@ -216,8 +216,9 @@ export async function runRegionalSystemTasks(now: Date = new Date()): Promise<vo
 
   // Files their owners deleted, past the restore window, and objects no row
   // names: this region's bucket, swept daily for this region's projects
-  // (lib/storage/storage-lifecycle.ts sweepRegionStorage). It only reports what
-  // it would delete until BACKENLY_STORAGE_PURGE=enforce.
+  // (lib/storage/storage-lifecycle.ts sweepRegionStorage). It only reports the
+  // files it would delete until BACKENLY_STORAGE_PURGE=enforce; uploads nobody
+  // finished are marked deleted either way.
   if (now.getTime() - lastStorageSweepAt >= STORAGE_SWEEP_INTERVAL_MS) {
     lastStorageSweepAt = now.getTime()
     await sweepRegionStorage(serviceRegion()).catch(err =>

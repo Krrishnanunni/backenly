@@ -1787,6 +1787,31 @@ export function useDismiss(open: boolean, close: () => void, also?: React.RefObj
   return ref
 }
 
+const MENU_ITEM = '[role="menuitem"]:not([disabled])'
+
+/** Moves focus into a menu drawn in a portal, which no longer follows its button in the page order. */
+export function focusMenu(panel: HTMLElement | null) {
+  if (panel?.contains(document.activeElement)) return
+  panel?.querySelector<HTMLElement>(MENU_ITEM)?.focus()
+}
+
+/** Keys in a menu drawn in a portal: arrows, Home and End move; Tab and Escape go back to its button. */
+export function onMenuKey(e: React.KeyboardEvent, panel: HTMLElement | null, backToButton: () => void) {
+  const items = Array.from(panel?.querySelectorAll<HTMLElement>(MENU_ITEM) ?? [])
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length
+    items[next]?.focus()
+  } else if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault()
+    items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
+  } else if (e.key === 'Tab' || e.key === 'Escape') {
+    e.preventDefault()
+    backToButton()
+  }
+}
+
 export function MenuPanel({
   children,
   align = 'left',
@@ -1916,29 +1941,15 @@ export function OverflowMenu({
     }
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
-    // Keyboard: focus moves into the menu (it no longer follows its button in the page order).
-    const first = panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')
-    first?.focus()
+    focusMenu(panelRef.current)
     return () => {
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', close)
     }
   }, [open, close, place])
-  const onMenuKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])
-    const at = items.indexOf(document.activeElement as HTMLElement)
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length
-      items[next]?.focus()
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault()
-      items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
-    } else if (e.key === 'Tab' || e.key === 'Escape') {
-      e.preventDefault()
-      setOpen(false)
-      ref.current?.querySelector<HTMLElement>('button')?.focus()
-    }
+  const backToButton = () => {
+    setOpen(false)
+    ref.current?.querySelector<HTMLElement>('button')?.focus()
   }
   const up = place?.bottom !== undefined
   return (
@@ -1950,7 +1961,7 @@ export function OverflowMenu({
             {open && place && (
               <div
                 ref={panelRef}
-                onKeyDown={onMenuKey}
+                onKeyDown={(e) => onMenuKey(e, panelRef.current, backToButton)}
                 style={{ position: 'fixed', top: place.top, bottom: place.bottom, right: place.right, zIndex: 60 }}
               >
           <MenuPanel align="right" width={width} placement={up ? 'above' : 'below'}>
