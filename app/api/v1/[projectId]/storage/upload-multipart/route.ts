@@ -15,7 +15,7 @@ import { recordedV1 } from '@/lib/traffic/recorded-v1'
 import { cacheControlFor, clampIsPublic } from '@/lib/storage/access-policy'
 import { apiUploader, uploaderOf } from '@/lib/storage/uploader'
 import { forgetFileNames, keepFileNames, storedFileName, withFileName } from '@/lib/storage/file-names'
-import { isUploadRejected } from '@/lib/storage/upload-policy'
+import { isUploadRejected, inferredMimeForExtension } from '@/lib/storage/upload-policy'
 import { assertBucketAccepts, uploadRefusalCode } from '@/lib/storage/file-rules'
 import { confirmClaim, createClaimedRow, directMustNotOverwrite, exactObjectName, fileExistsError, nameHeld } from '@/lib/storage/object-claims'
 import { linkAfterUpload } from '@/lib/storage/sql-policies'
@@ -211,10 +211,40 @@ const findUpload = (projectId: string, uploadId: string) =>
   prisma.storageFile
     .findFirst({
       where: { projectId, deletedAt: null, metadata: { path: ['uploadId'], equals: uploadId } },
-      include: { bucket: { select: { id: true, name: true, accessPolicy: true, uploadPolicy: true, overwriteStrategy: true } } },
+      include: {
+        bucket: {
+          select: {
+            id: true,
+            name: true,
+            accessPolicy: true,
+            uploadPolicy: true,
+            overwriteStrategy: true,
+            maxFileSizeBytes: true,
+          },
+        },
+      },
     })
     .catch(() => null)
 type Upload = NonNullable<Awaited<ReturnType<typeof findUpload>>>
+
+/** The refusal of a file over its bucket's own limit, or null. */
+function enforceBucketSizeLimit(sizeBytes: bigint, maxFileSizeBytes: bigint | null | undefined) {
+  if (!maxFileSizeBytes || sizeBytes <= maxFileSizeBytes) return null
+  const mb = (b: bigint) => (Number(b) / (1024 * 1024)).toFixed(2)
+  return createErrorResponse(
+    ErrorCodes.FILE_TOO_LARGE,
+    `File size (${mb(sizeBytes)}MB) exceeds bucket's maximum allowed size (${mb(maxFileSizeBytes)}MB)`,
+    413,
+    { reason: 'FILE_TOO_LARGE' },
+  )
+}
+
+/** The refusal of an assembled file over the most any upload may be, or null. */
+function assembledTooLarge(sizeBytes: bigint) {
+  if (sizeBytes <= BigInt(MAX_ASSEMBLED_BYTES)) return null
+  const limitGB = (MAX_ASSEMBLED_BYTES / (1024 ** 3)).toFixed(1)
+  return createErrorResponse(ErrorCodes.FILE_TOO_LARGE, `File exceeds ${limitGB} GB limit`, 413, { reason: 'FILE_TOO_LARGE' })
+}
 
 /** What completing an upload that was completed before answers, its first answer lost: the same, as confirm-upload gives. */
 async function storedAnswer(upload: Upload, caller: Caller) {
@@ -265,15 +295,21 @@ async function handleInitiate(request: NextRequest, context: Caller & { apiKey: 
     return createErrorResponse(ErrorCodes.BAD_REQUEST, 'Request body must be JSON', 400)
   }
 
-  const { filename, contentType, contentLength, bucket: bucketName = 'videos' } = body
+  const { filename, contentType: declaredType, contentLength, bucket: bucketName = 'videos' } = body
   // exact: the file's name is exactly `filename` (folders with "/"), claimed
   // now and refused (409 FILE_EXISTS) if another file holds it or is being
   // uploaded to it (lib/storage/object-claims.ts).
   const exact = body.exact === true
   const requestedPublic = body.isPublic === undefined || body.isPublic === null ? undefined : body.isPublic === true || body.isPublic === 'true'
 
-  if (!filename || !contentType || !contentLength) {
+  if (!filename || !declaredType || contentLength === undefined || contentLength === null) {
     return createErrorResponse(ErrorCodes.BAD_REQUEST, 'filename, contentType, and contentLength are required', 400)
+  }
+  if (typeof declaredType !== 'string') {
+    return createErrorResponse(ErrorCodes.BAD_REQUEST, 'contentType must be a string', 400)
+  }
+  if (typeof contentLength !== 'number' || !Number.isSafeInteger(contentLength) || contentLength <= 0) {
+    return createErrorResponse(ErrorCodes.BAD_REQUEST, 'contentLength must be a positive whole number of bytes', 400)
   }
   // The file's name in the bucket, kept as given (folders with "/"), as every
   // upload path keeps it (lib/storage/object-name.ts). It used to be the name
@@ -283,6 +319,11 @@ async function handleInitiate(request: NextRequest, context: Caller & { apiKey: 
     return createErrorResponse(ErrorCodes.BAD_REQUEST, checkedName.message, 400, { reason: checkedName.code })
   }
   const nameInBucket: string = checkedName
+  // A file sent without a type of its own has the one its extension names. Decided
+  // once, here: the bucket's rules, its policies and the stored file all see the
+  // same type, and the local driver checks it again when the parts are assembled.
+  const contentType: string =
+    declaredType === 'application/octet-stream' ? (inferredMimeForExtension(nameInBucket) ?? declaredType) : declaredType
   if (contentLength > MAX_ASSEMBLED_BYTES) {
     const limitGB = (MAX_ASSEMBLED_BYTES / (1024 ** 3)).toFixed(1)
     return createErrorResponse(ErrorCodes.BAD_REQUEST, `File exceeds ${limitGB} GB limit`, 400)
@@ -337,6 +378,19 @@ async function handleInitiate(request: NextRequest, context: Caller & { apiKey: 
   // The bucket says who may upload into it, before anything is started.
   const uploadRuleCheck = await requireUploadRule(context, bucketRecord, { name: nameInBucket, size: contentLength, mimeType: contentType })
   if (uploadRuleCheck) return uploadRuleCheck
+
+  // The bucket's own limit and file types, before anything is opened on either driver.
+  const sizeLimitRefusal = enforceBucketSizeLimit(BigInt(contentLength), bucketRecord.maxFileSizeBytes)
+  if (sizeLimitRefusal) return sizeLimitRefusal
+
+  try {
+    assertBucketAccepts(bucketRecord, { name: nameInBucket, mimeType: contentType })
+  } catch (err: any) {
+    if (isUploadRejected(err)) {
+      return createErrorResponse(uploadRefusalCode(err), err.message, err.status, { reason: err.code })
+    }
+    throw err
+  }
   // The file follows its bucket unless the upload says otherwise, and never past
   // it (lib/storage/access-policy.ts).
   const isPublic = clampIsPublic(requestedPublic, bucketRecord.accessPolicy)
@@ -425,28 +479,6 @@ async function handleInitiate(request: NextRequest, context: Caller & { apiKey: 
   }
 
   // Local temp-file fallback
-  // Fail early on initiate: check requested size against bucket's limit before allocating disk space
-  const requestedBytes = BigInt(contentLength)
-  if (bucketRecord.maxFileSizeBytes && requestedBytes > bucketRecord.maxFileSizeBytes) {
-    const mb = (b: bigint) => (Number(b) / (1024 * 1024)).toFixed(2)
-    return createErrorResponse(
-      ErrorCodes.FILE_TOO_LARGE,
-      `File size (${mb(requestedBytes)}MB) exceeds bucket's maximum allowed size (${mb(bucketRecord.maxFileSizeBytes)}MB)`,
-      413,
-      { reason: 'FILE_TOO_LARGE' }
-    )
-  }
-
-  // Validate filename and MIME type against bucket upload policy (executables, allowed types, spoofing)
-  try {
-    assertBucketAccepts(bucketRecord as any, { name: filename, mimeType: contentType })
-  } catch (err: any) {
-    if (isUploadRejected(err)) {
-      return createErrorResponse(uploadRefusalCode(err), err.message, err.status, { reason: err.code })
-    }
-    throw err
-  }
-
   const uploadId = crypto.randomUUID()
   const chunkDir = path.join(CHUNK_UPLOAD_DIR, uploadId)
   await fs.mkdir(chunkDir, { recursive: true })
@@ -660,27 +692,35 @@ async function finishUpload(
       return createErrorResponse(refusal.code, refusal.message, refusal.status, { reason: refusal.reason })
     }
 
-    // The project's policies were asked about the size given at initiate, which
-    // is only what the client said. They are asked about the file S3 put
-    // together, which is nobody's to read until its row says it is stored.
+    // The size given at initiate is only what the client said, and S3 takes parts
+    // adding up to any other. The limits, the plan's storage and the project's
+    // policies are asked about the file S3 put together, which is nobody's to read
+    // until its row says it is stored. One that cannot be measured or checked is
+    // not stored: S3 has closed the upload, so completing it again cannot help.
     let size = fileRecord.size
-    if (uploading && !caller.apiKey.serviceRole) {
-      const { DeleteObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3')
-      let refused: Awaited<ReturnType<typeof requireUploadRule>>
-      try {
-        const head = await s3.send(new HeadObjectCommand({ Bucket: s3Bucket, Key: meta.s3Key }))
-        if (typeof head.ContentLength !== 'number') throw new Error('S3 gave no size')
-        size = BigInt(head.ContentLength)
-        refused = size === fileRecord.size ? null : await requireUploadRule(caller, fileRecord.bucket, { ...uploading, size })
-      } catch (err) {
-        console.warn('[Multipart] The completed file could not be read back', { uploadId, error: (err as { message?: string } | null)?.message })
+    let refused: Awaited<ReturnType<typeof requireUploadRule>> = null
+    const { DeleteObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3')
+    try {
+      const head = await s3.send(new HeadObjectCommand({ Bucket: s3Bucket, Key: meta.s3Key }))
+      if (typeof head.ContentLength !== 'number') throw new Error('S3 gave no size')
+      size = BigInt(head.ContentLength)
+      refused = assembledTooLarge(size) ?? enforceBucketSizeLimit(size, fileRecord.bucket.maxFileSizeBytes)
+      if (!refused) await assertQuotaAvailable(projectId, size)
+      if (!refused && uploading && !caller.apiKey.serviceRole && size !== fileRecord.size) {
+        refused = await requireUploadRule(caller, fileRecord.bucket, { ...uploading, size })
+      }
+    } catch (err) {
+      if (err instanceof QuotaExceededError) {
+        refused = createErrorResponse(ErrorCodes.PLAN_LIMIT_EXCEEDED, err.message, 413)
+      } else {
+        console.warn('[Multipart] The completed file could not be checked', { uploadId, error: (err as { message?: string } | null)?.message })
         refused = createErrorResponse(ErrorCodes.SERVICE_UNAVAILABLE, 'The file could not be read back, so it was not stored. Upload it again.', 503)
       }
-      if (refused) {
-        await s3.send(new DeleteObjectCommand({ Bucket: s3Bucket, Key: meta.s3Key })).catch(() => null)
-        await forgetUpload(projectId, fileRecord.id, { completing: true })
-        return refused
-      }
+    }
+    if (refused) {
+      await s3.send(new DeleteObjectCommand({ Bucket: s3Bucket, Key: meta.s3Key })).catch(() => null)
+      await forgetUpload(projectId, fileRecord.id, { completing: true })
+      return refused
     }
 
     // Real, resolvable URL — `path` equals the S3 key so getFileUrl presigns
@@ -793,27 +833,17 @@ async function finishUpload(
   }
 
   // Check real total size against the 2 GB max assembled limit
-  if (realTotalBytes > BigInt(MAX_ASSEMBLED_BYTES)) {
+  const overMaximum = assembledTooLarge(realTotalBytes)
+  if (overMaximum) {
     await cleanupRefusal()
-    const limitGB = (MAX_ASSEMBLED_BYTES / (1024 ** 3)).toFixed(1)
-    return createErrorResponse(
-      ErrorCodes.FILE_TOO_LARGE,
-      `File exceeds ${limitGB} GB limit`,
-      413,
-      { reason: 'FILE_TOO_LARGE' }
-    )
+    return overMaximum
   }
 
   // Check real total size against the bucket's own limit
-  if (bucket.maxFileSizeBytes && realTotalBytes > bucket.maxFileSizeBytes) {
+  const localLimitRefusal = enforceBucketSizeLimit(realTotalBytes, bucket.maxFileSizeBytes)
+  if (localLimitRefusal) {
     await cleanupRefusal()
-    const mb = (b: bigint) => (Number(b) / (1024 * 1024)).toFixed(2)
-    return createErrorResponse(
-      ErrorCodes.FILE_TOO_LARGE,
-      `File size (${mb(realTotalBytes)}MB) exceeds bucket's maximum allowed size (${mb(bucket.maxFileSizeBytes)}MB)`,
-      413,
-      { reason: 'FILE_TOO_LARGE' }
-    )
+    return localLimitRefusal
   }
 
   // Check project quota against the real total bytes
