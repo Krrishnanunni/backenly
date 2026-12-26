@@ -33,7 +33,7 @@ import { Logo } from '@/components/Logo'
 import { signOut } from '@/lib/api/auth'
 import { useMobileNavStore } from '@/lib/stores/use-mobile-nav-store'
 import { openCommandPalette } from '@/components/app/CommandPalette'
-import { Kbd, MenuItem, MenuPanel, MenuSeparator, Skeleton, useDismiss } from '@/components/inspector/kit'
+import { focusMenu, Kbd, MenuItem, MenuPanel, MenuSeparator, onMenuKey, Skeleton, useDismiss } from '@/components/inspector/kit'
 import { CANVAS, CHROME, FOCUS, R_CONTROL } from '@/components/console/tokens'
 import { CLOUD_CONTROL_PLANE } from '@cloud/control-plane'
 import { OrgSwitcher } from '@cloud/org-switcher'
@@ -617,6 +617,14 @@ export function AccountMenu() {
     return () => window.removeEventListener('resize', measure)
   }, [open, measure])
 
+  useEffect(() => {
+    if (open && place) focusMenu(panelRef.current)
+  }, [open, place])
+  const backToButton = () => {
+    close()
+    ref.current?.querySelector<HTMLElement>('button')?.focus()
+  }
+
   return (
     <div className="relative" ref={ref}>
       <button
@@ -636,6 +644,7 @@ export function AccountMenu() {
             {open && place && (
               <div
                 ref={panelRef}
+                onKeyDown={(e) => onMenuKey(e, panelRef.current, backToButton)}
                 className="fixed z-50"
                 style={{ top: place.top, right: place.right }}
               >

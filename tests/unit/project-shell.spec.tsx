@@ -420,6 +420,32 @@ describe('the assistant', () => {
     fireEvent.mouseDown(assistant)
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
+
+  it('takes the keyboard into the account menu and back, though it no longer follows its button in the page (#1112)', async () => {
+    render(<TopBar />)
+    await settle()
+    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const item = (name: string) => within(screen.getByRole('menu')).getByRole('menuitem', { name })
+    expect(item('Account settings')).toHaveFocus()
+
+    fireEvent.keyDown(item('Account settings'), { key: 'ArrowDown' })
+    expect(item('Log out')).toHaveFocus()
+    // A resize places the menu again; the reader keeps their place in it.
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(item('Log out')).toHaveFocus()
+    fireEvent.keyDown(item('Log out'), { key: 'ArrowDown' })
+    expect(item('Account settings')).toHaveFocus()
+
+    for (const key of ['Escape', 'Tab']) {
+      fireEvent.keyDown(item('Account settings'), { key })
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      expect(trigger).toHaveFocus()
+      fireEvent.click(trigger)
+      expect(item('Account settings')).toHaveFocus()
+    }
+  })
 })
 
 // ── The hooks ────────────────────────────────────────────────────────────────
