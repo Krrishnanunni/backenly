@@ -706,8 +706,10 @@ async function handleDynamicRequest(req: Request, res: Response) {
       if (result.answer) {
         const { status, body, headers, text } = result.answer
         const code = status >= 100 && status <= 599 ? status : 200
-        const safeHeaders = answerHeaders(headers)
+        const { vary, ...safeHeaders } = answerHeaders(headers)
         const out = markAsWritten(res).status(code).set(safeHeaders)
+        // Beside the Origin that CORS varies on, not in its place.
+        if (vary) out.append('Vary', vary)
         if (!statusHasBody(code) || (body === null && !text && ((code >= 300 && code < 400) || !safeHeaders['content-type']))) {
           out.end()
         } else if (text && typeof body === 'string') {

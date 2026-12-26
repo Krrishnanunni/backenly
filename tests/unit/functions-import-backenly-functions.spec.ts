@@ -192,6 +192,34 @@ describe('a function written with the paths it imported before', () => {
     expect(res.headers).toMatchObject({ 'content-type': 'application/json' })
   })
 
+  it.each([
+    ['new NextResponse(r.body, …)', 'new NextResponse(r.body, { status: r.status, headers: r.headers })'],
+    ['new Response(r.body, r)', 'new Response(r.body, r)'],
+    ['r.clone()', 'r.clone()'],
+    ['its text, sent on', 'new Response(await r.text(), r)'],
+    ['its value, sent on', 'NextResponse.json(await r.json(), r)'],
+  ])('keeps the body of a NextResponse.json answered through %s', async (_what, answer) => {
+    const res = await run(`
+      import { NextResponse } from 'next/server'
+      export async function POST() {
+        const r = NextResponse.json({ ok: true }, { status: 201 })
+        return ${answer}
+      }
+    `)
+    expect(res.returnValue).toEqual({ status: 201, body: { ok: true } })
+    expect(res.headers).toMatchObject({ 'content-type': 'application/json' })
+  })
+
+  it.each([
+    ['nothing', '', { 'content-type': 'application/json' }],
+    ['null', 'return null', { 'content-type': 'application/json' }],
+    ['a Response without a body', 'return new Response()', {}],
+  ])('answers a handler that returned %s as what it is: JSON null, or no body', async (_what, code, headers) => {
+    const res = await run(`export async function POST() { ${code} }`)
+    expect(res.returnValue).toEqual({ status: 200, body: null })
+    expect(res.headers).toEqual(headers)
+  })
+
   it('supports NextResponse.redirect and Response.redirect', async () => {
     const def = await run(`
       import { NextResponse } from 'next/server'

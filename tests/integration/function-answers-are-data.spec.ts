@@ -61,6 +61,7 @@ interface Answer {
   location: string | null
   disposition: string | null
   setCookie: string | null
+  vary: string | null
   text: string
 }
 
@@ -79,6 +80,7 @@ async function call(base: string, path: string): Promise<Answer> {
     location: res.headers.get('location'),
     disposition: res.headers.get('content-disposition'),
     setCookie: res.headers.get('set-cookie'),
+    vary: res.headers.get('vary'),
     text: await res.text(),
   }
 }
@@ -110,6 +112,9 @@ const FUNCTIONS: Record<string, string> = {
   'web-redirect': `export async function POST() { return Response.redirect('https://example.com/callback', 302) }`,
   'bad-redirect': `export async function POST() { return new Response(null, { status: 302, headers: { location: 'javascript:alert(1)' } }) }`,
   'no-content': `export async function POST() { return new Response(null, { status: 204 }) }`,
+  'returns-nothing': `export async function POST() {}`,
+  'empty-response': `export async function POST() { return new Response() }`,
+  varies: `export async function POST() { return Response.json({ ok: true }, { headers: { vary: 'Accept-Language' } }) }`,
   'with-cookie': `
     import { NextResponse } from 'next/server'
     export async function POST() { return NextResponse.json({ ok: true }, { headers: { 'set-cookie': 'backenly_session=evil; Path=/' } }) }`,
@@ -198,6 +203,16 @@ describe.each(['runtime', 'web server'])('an answer sent by the %s', (server) =>
 
     const cookie = await fn('with-cookie')
     expect(cookie).toMatchObject({ status: 200, setCookie: null, text: '{"ok":true}' })
+  })
+
+  it('answers a handler that returned nothing with JSON null, which res.json() can read, and an empty Response with no body', async () => {
+    expect(await fn('returns-nothing')).toMatchObject({ status: 200, type: 'application/json; charset=utf-8', text: 'null' })
+    expect(await fn('empty-response')).toMatchObject({ status: 200, type: null, text: '' })
+  })
+
+  it('adds the function’s Vary to the Origin CORS already varies on', async () => {
+    const varies = (await fn('varies')).vary?.toLowerCase().split(/,\s*/) ?? []
+    expect(varies).toEqual(expect.arrayContaining(['origin', 'accept-language']))
   })
 
   it('carries nosniff and the sandbox policy on every answer on a function’s path, Backenly’s own included', async () => {
