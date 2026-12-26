@@ -214,7 +214,7 @@ describe('metering, downloads, and automatic expiration of abandoned uploads (#5
 
   it('expires abandoned signed and multipart uploads automatically even in dry-run sweep mode', async () => {
     const { SIGNED_UPLOAD_CLAIM_MS, MULTIPART_UPLOAD_CLAIM_MS } = await import('@/lib/storage/object-claims')
-    const { sweepRegionStorage, TERMINAL_UPLOAD_GRACE_MS } = await import('@/lib/storage/storage-lifecycle')
+    const { sweepRegionStorage, SIGNED_UPLOAD_ABANDONED_MS, TERMINAL_UPLOAD_GRACE_MS } = await import('@/lib/storage/storage-lifecycle')
     const { serviceRegion } = await import('@/lib/data-plane/serving')
     const { POST: confirmUpload } = await import('@/app/api/v1/[projectId]/storage/confirm-upload/route')
 
@@ -226,6 +226,18 @@ describe('metering, downloads, and automatic expiration of abandoned uploads (#5
         name: 'stale-pending.bin',
         path: `projects/${projectId}/buckets/photos/${crypto.randomUUID()}/stale-pending.bin`,
         size: BigInt(1024 * 1024 * 1024),
+        createdAt: new Date(now - SIGNED_UPLOAD_ABANDONED_MS - 60_000),
+        metadata: { status: 'pending', uploadId: crypto.randomUUID() },
+      },
+    })
+    // Its name is free again, but a slow upload can still be confirmed.
+    const latePending = await prisma.storageFile.create({
+      data: {
+        bucketId: photosId,
+        projectId,
+        name: 'late-pending.bin',
+        path: `projects/${projectId}/buckets/photos/${crypto.randomUUID()}/late-pending.bin`,
+        size: BigInt(1024),
         createdAt: new Date(now - SIGNED_UPLOAD_CLAIM_MS - 60_000),
         metadata: { status: 'pending', uploadId: crypto.randomUUID() },
       },
@@ -284,13 +296,14 @@ describe('metering, downloads, and automatic expiration of abandoned uploads (#5
     expect(sweep!.deletedIncomplete).toBeGreaterThanOrEqual(3)
 
     const refreshed = await prisma.storageFile.findMany({
-      where: { id: { in: [stalePending.id, freshPending.id, staleMultipart.id, staleAborted.id, oldComplete.id] } },
+      where: { id: { in: [stalePending.id, latePending.id, freshPending.id, staleMultipart.id, staleAborted.id, oldComplete.id] } },
       select: { id: true, deletedAt: true },
     })
     const byId = new Map(refreshed.map((r) => [r.id, r]))
     expect(byId.get(stalePending.id)?.deletedAt).not.toBeNull()
     expect(byId.get(staleMultipart.id)?.deletedAt).not.toBeNull()
     expect(byId.get(staleAborted.id)?.deletedAt).not.toBeNull()
+    expect(byId.get(latePending.id)?.deletedAt).toBeNull()
     expect(byId.get(freshPending.id)?.deletedAt).toBeNull()
     expect(byId.get(oldComplete.id)?.deletedAt).toBeNull()
 

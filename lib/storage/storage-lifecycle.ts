@@ -35,7 +35,7 @@ import { heldInRegionWhere, serviceRegion } from '@/lib/data-plane/serving'
 import type { CloudRegionId } from '@/lib/regions'
 import { storageKeyExtension } from '@/lib/storage/object-name'
 import { STORED_FILES } from '@/lib/storage/file-listing'
-import { MULTIPART_UPLOAD_CLAIM_MS, SIGNED_UPLOAD_CLAIM_MS } from '@/lib/storage/object-claims'
+import { MULTIPART_UPLOAD_CLAIM_MS } from '@/lib/storage/object-claims'
 
 
 /**
@@ -303,10 +303,10 @@ export async function runLifecycleCleanup(
     result.totalBytesFreed += orphanResult.bytesFreed
     result.errors.push(...orphanResult.errors)
 
-    // Soft-delete abandoned upload records whose pre-completion claim TTL has
-    // elapsed. Unlike the old cleanIncompleteUploads bug, expireAbandonedUploads
-    // only targets rows carrying an explicit incomplete status in metadata and
-    // never touches live/complete rows or legacy rows without a status.
+    // Soft-delete the records of uploads that never finished in time. Unlike
+    // the old cleanIncompleteUploads bug, expireAbandonedUploads only targets
+    // rows carrying an explicit incomplete status in metadata and never touches
+    // live/complete rows or legacy rows without a status.
     if (expireAbandoned) {
       result.deletedIncomplete = await expireAbandonedUploads(region)
     }
@@ -618,8 +618,9 @@ export type StoragePurgeMode = 'off' | 'dry-run' | 'enforce'
 /**
  * How the scheduled sweep runs, read from BACKENLY_STORAGE_PURGE. The sweep
  * deletes files for good, so until the founders turn it on (`enforce`) it only
- * reports what it would delete; `off` stops it. Anything else is dry-run,
- * never enforce.
+ * reports the files it would delete; `off` stops it. Anything else is dry-run,
+ * never enforce. Dry-run still marks abandoned uploads deleted
+ * (expireAbandonedUploads): that removes no file.
  */
 export function storagePurgeMode(raw: string | undefined = process.env.BACKENLY_STORAGE_PURGE): StoragePurgeMode {
   const value = (raw ?? '').trim().toLowerCase()
@@ -627,25 +628,24 @@ export function storagePurgeMode(raw: string | undefined = process.env.BACKENLY_
 }
 
 /**
- * This region's bucket, swept for this region's projects: files deleted more
- * than STORAGE_SOFT_DELETE_RETENTION_DAYS ago, objects no row names, and
- * abandoned uploads. Run daily by every region's scheduler
- * (lib/services/cron-runner.ts runRegionalSystemTasks). Only the S3 driver
- * keeps a bucket to sweep; `location` is the seam the tests inject through.
+ * How long a signed upload may still be confirmed. Longer than it holds its
+ * name (SIGNED_UPLOAD_CLAIM_MS): a large file on a slow line, or an app that
+ * confirms late, is still stored when nobody took the name meanwhile.
  */
+export const SIGNED_UPLOAD_ABANDONED_MS = 24 * 60 * 60 * 1000
 /** Grace window before aborted/failed/conflict upload records are soft-deleted. */
 export const TERMINAL_UPLOAD_GRACE_MS = 60 * 60 * 1000
 
 /**
- * Soft-delete StorageFile rows for uploads whose pre-completion claim window
- * expired or terminated without creating a stored object. Only rows carrying
- * an explicit incomplete metadata status are eligible.
+ * Soft-delete StorageFile rows for uploads that ran out of time or ended
+ * without creating a stored object. Only rows carrying an explicit incomplete
+ * metadata status are eligible.
  */
 export async function expireAbandonedUploads(
   region: CloudRegionId,
   now: Date = new Date(),
 ): Promise<number> {
-  const pendingCutoff = new Date(now.getTime() - SIGNED_UPLOAD_CLAIM_MS)
+  const pendingCutoff = new Date(now.getTime() - SIGNED_UPLOAD_ABANDONED_MS)
   const multipartCutoff = new Date(now.getTime() - MULTIPART_UPLOAD_CLAIM_MS)
   const terminalCutoff = new Date(now.getTime() - TERMINAL_UPLOAD_GRACE_MS)
 
@@ -676,6 +676,13 @@ export async function expireAbandonedUploads(
   return expired.count
 }
 
+/**
+ * This region's bucket, swept for this region's projects: files deleted more
+ * than STORAGE_SOFT_DELETE_RETENTION_DAYS ago, objects no row names, and
+ * abandoned uploads. Run daily by every region's scheduler
+ * (lib/services/cron-runner.ts runRegionalSystemTasks). Only the S3 driver
+ * keeps a bucket to sweep; `location` is the seam the tests inject through.
+ */
 export async function sweepRegionStorage(
   region: CloudRegionId,
   options: { mode?: StoragePurgeMode; location?: { client: S3Client; bucket: string } } = {},
@@ -695,7 +702,7 @@ export async function sweepRegionStorage(
   console.log(
     `[storage-sweep] ${mode === 'enforce' ? 'deleted' : 'would delete (dry-run)'} in ${region}: ` +
       `${result.deletedSoftDeletes} deleted file(s), ${result.deletedOrphans} unreferenced object(s), ` +
-      `${result.deletedIncomplete} abandoned upload(s), ${result.totalBytesFreed} bytes` +
+      `${result.totalBytesFreed} bytes; marked ${result.deletedIncomplete} abandoned upload(s) deleted` +
       (result.errors.length ? `; ${result.errors.length} error(s)` : ''),
   )
   return result
