@@ -225,3 +225,156 @@ describe('a part S3 refuses', () => {
     expect(JSON.stringify(result.body)).not.toContain('S3 says')
   }, 60_000)
 })
+
+describe('S3 multipart bucket file rules, size limits, and assembled measurement (#1110)', () => {
+  async function initiateS3(body: Record<string, unknown>) {
+    const { POST } = await import('@/app/api/v1/[projectId]/storage/upload-multipart/route')
+    return withS3(
+      () => ({}),
+      async () => {
+        const res = await POST(
+          new NextRequest(`http://test.local/api/v1/${projectId}/storage/upload-multipart?action=initiate`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-api-key': serviceKey },
+            body: JSON.stringify(body),
+          }),
+          { params: Promise.resolve({ projectId }) },
+        )
+        return { status: res.status, body: await res.json() }
+      },
+    )
+  }
+
+  it('rejects blocked executables, disallowed MIME types, oversized files, and non-integer contentLength before S3 CreateMultipartUploadCommand', async () => {
+    const bucket = await prisma.storageBucket.create({
+      data: {
+        name: `images-cap-${crypto.randomBytes(4).toString('hex')}`,
+        projectId,
+        maxFileSizeBytes: BigInt(1024 * 1024),
+        allowedMimeTypes: ['image/png', 'image/jpeg'],
+        allowedExtensions: ['.png', '.jpg'],
+        blockExecutables: true,
+      },
+    })
+
+    const exe = await initiateS3({ bucket: bucket.name, filename: 'payload.exe', contentType: 'application/octet-stream', contentLength: 2048 })
+    expect(exe.result.status).toBe(400)
+    expect(exe.result.body.error.details.reason).toBe('EXECUTABLE_BLOCKED')
+    expect(exe.sent.map((c) => c.name)).not.toContain('CreateMultipartUploadCommand')
+
+    const wrongType = await initiateS3({ bucket: bucket.name, filename: 'clip.mp4', contentType: 'video/mp4', contentLength: 2048 })
+    expect(wrongType.result.status).toBe(400)
+    expect(wrongType.result.body.error.details.reason).toBe('EXTENSION_NOT_ALLOWED')
+    expect(wrongType.sent.map((c) => c.name)).not.toContain('CreateMultipartUploadCommand')
+
+    const mimeOnlyBucket = await prisma.storageBucket.create({
+      data: {
+        name: `mime-only-${crypto.randomBytes(4).toString('hex')}`,
+        projectId,
+        maxFileSizeBytes: BigInt(1024 * 1024),
+        allowedMimeTypes: ['image/png'],
+        allowedExtensions: [],
+        blockExecutables: true,
+      },
+    })
+    const wrongMime = await initiateS3({ bucket: mimeOnlyBucket.name, filename: 'clip.mp4', contentType: 'video/mp4', contentLength: 2048 })
+    expect(wrongMime.result.status).toBe(400)
+    expect(wrongMime.result.body.error.details.reason).toBe('MIME_TYPE_NOT_ALLOWED')
+    expect(wrongMime.sent.map((c) => c.name)).not.toContain('CreateMultipartUploadCommand')
+
+    const tooBig = await initiateS3({ bucket: bucket.name, filename: 'photo.png', contentType: 'image/png', contentLength: 2 * 1024 * 1024 })
+    expect(tooBig.result.status).toBe(413)
+    expect(tooBig.result.body.error.details.reason).toBe('FILE_TOO_LARGE')
+    expect(tooBig.sent.map((c) => c.name)).not.toContain('CreateMultipartUploadCommand')
+
+    const fractional = await initiateS3({ bucket: bucket.name, filename: 'photo.png', contentType: 'image/png', contentLength: 1.5 })
+    expect(fractional.result.status).toBe(400)
+    expect(fractional.sent.map((c) => c.name)).not.toContain('CreateMultipartUploadCommand')
+
+    // application/octet-stream infers MIME from extension like signed-upload (#590).
+    const allowed = await initiateS3({ bucket: bucket.name, filename: 'photo.png', contentType: 'application/octet-stream', contentLength: 2048 })
+    expect(allowed.result.status).toBe(200)
+    expect(allowed.sent.map((c) => c.name)).toContain('CreateMultipartUploadCommand')
+  }, 60_000)
+
+  it('rejects S3 complete and deletes the assembled object when HeadObject size exceeds bucket maxFileSizeBytes', async () => {
+    const bucket = await prisma.storageBucket.create({
+      data: {
+        name: `capped-${crypto.randomBytes(4).toString('hex')}`,
+        projectId,
+        maxFileSizeBytes: BigInt(1024),
+        allowedMimeTypes: ['image/png'],
+        allowedExtensions: ['.png'],
+      },
+    })
+    const uploadId = crypto.randomUUID()
+    const s3Key = `projects/${projectId}/buckets/${bucket.name}/${uploadId}/photo.png`
+    const row = await prisma.storageFile.create({
+      data: {
+        bucketId: bucket.id,
+        projectId,
+        name: `photo-${uploadId.slice(0, 8)}.png`,
+        path: s3Key,
+        size: BigInt(512),
+        mimeType: 'image/png',
+        isPublic: false,
+        metadata: { uploadId, s3UploadId: `S3-${uploadId}`, s3Key, status: 'uploading' },
+      },
+      select: { id: true },
+    })
+
+    const { S3Client } = await import('@aws-sdk/client-s3')
+    const sent: string[] = []
+    const send = jest.spyOn(S3Client.prototype, 'send').mockImplementation(async (cmd: any) => {
+      const name = cmd?.constructor?.name
+      sent.push(name)
+      if (name === 'CompleteMultipartUploadCommand') return { ETag: '"done"' }
+      if (name === 'HeadObjectCommand') return { ContentLength: 4096 }
+      return {}
+    })
+    try {
+      const res = await complete(uploadId)
+      expect(res.status).toBe(413)
+      expect(res.body.error.details.reason).toBe('FILE_TOO_LARGE')
+      expect(sent).toContain('HeadObjectCommand')
+      expect(sent).toContain('DeleteObjectCommand')
+      expect(await statusOf(row.id)).toBe('gone')
+    } finally {
+      send.mockRestore()
+    }
+  }, 60_000)
+
+  it('records and meters the real HeadObject ContentLength on S3 complete even for non-policy buckets', async () => {
+    const uploadId = crypto.randomUUID()
+    const s3Key = `projects/${projectId}/buckets/videos/${uploadId}/real-size.mp4`
+    const row = await prisma.storageFile.create({
+      data: {
+        bucketId,
+        projectId,
+        name: `real-${uploadId.slice(0, 8)}.mp4`,
+        path: s3Key,
+        size: BigInt(100),
+        mimeType: 'video/mp4',
+        isPublic: false,
+        metadata: { uploadId, s3UploadId: `S3-${uploadId}`, s3Key, status: 'uploading' },
+      },
+      select: { id: true },
+    })
+
+    const { S3Client } = await import('@aws-sdk/client-s3')
+    const send = jest.spyOn(S3Client.prototype, 'send').mockImplementation(async (cmd: any) => {
+      const name = cmd?.constructor?.name
+      if (name === 'CompleteMultipartUploadCommand') return { ETag: '"real"' }
+      if (name === 'HeadObjectCommand') return { ContentLength: 654321 }
+      return {}
+    })
+    try {
+      const res = await complete(uploadId)
+      expect(res.status).toBe(200)
+      const saved = await prisma.storageFile.findUnique({ where: { id: row.id }, select: { size: true } })
+      expect(saved?.size).toBe(BigInt(654321))
+    } finally {
+      send.mockRestore()
+    }
+  }, 60_000)
+})
