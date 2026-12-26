@@ -25,6 +25,8 @@
  *                           2. Detect & fail stuck background jobs (timeout)
  *                           3. Process the background job queue
  *                           4. Auto-provision system cleanup jobs (daily)
+ *                           5. Post waiting repairs and due digests to Slack
+ *                              and Discord
  *                       instrumentation.ts schedules the two shares
  *                       separately; the cron route runs both.
  *
@@ -323,5 +325,10 @@ export async function runPlatformSystemTasks(): Promise<void> {
   // 4. Auto-provision daily cleanup jobs at 02:00 UTC
   await ensureSystemCleanupJobs().catch(err =>
     console.error('[SystemTasks] cleanup provisioning failed:', err?.message)
+  )
+
+  // 5. Post to Slack and Discord the repairs that started waiting for a person, and the digests that are due
+  await import('@/lib/approvals/channels/alerts').then(m => Promise.all([m.announceWaitingRepairs(), m.runDueDigests()])).catch(err =>
+    console.error('[SystemTasks] approval channels failed:', err?.message)
   )
 }

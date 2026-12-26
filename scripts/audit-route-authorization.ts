@@ -157,7 +157,11 @@ function classify(file: string): RouteRecord {
     // is an import sandbox task's caller: it proves its one job with that job's
     // token (stored as its SHA-256, wiped when the job ends) before anything
     // runs, and the job names the only project it may write.
-    : /(CRON_SECRET|isCronRequest\s*\(|INTERNAL_API_TOKEN|AI_EXECUTION_TOKEN|x-internal-token|verifySignature|constructEvent|handleWorkerCall\s*\()/.test(src)
+    // verifySlackSignature and verifyDiscordSignature (lib/approvals/channels)
+    // check a request under the secret or key of the project it names, and the
+    // person it reports is then held to their role there. Pinned two-sided
+    // against a real database in tests/integration/approval-channels.spec.ts.
+    : /(CRON_SECRET|isCronRequest\s*\(|INTERNAL_API_TOKEN|AI_EXECUTION_TOKEN|x-internal-token|verify(?:Slack|Discord)?Signature|constructEvent|handleWorkerCall\s*\()/.test(src)
       ? 'sharedSecret'
     : 'none'
 

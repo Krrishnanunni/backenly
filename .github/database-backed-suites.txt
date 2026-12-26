@@ -1668,6 +1668,15 @@ tests/integration/agent-connection.spec.ts
 # approval rows and audit rows are the property, so it needs a real Postgres.
 tests/integration/approval-binding.spec.ts
 
+# A decision made in Slack or Discord is the one the console makes: a card
+# offers to approve only what it shows whole, approving runs that request or
+# nothing, for the role the console asks, and only on a request the project's
+# own app signed; a finding approved there leaves the console's records, a
+# project kept in another region says nothing of its data, and a digest goes out
+# once however many schedulers run. Real provisioned project, accounts, roles,
+# signatures, routes and approvals; only the chat platforms are stood in for.
+tests/integration/approval-channels.spec.ts
+
 # Resetting an end user's password from an agent never changes the password and
 # never returns a credential; an unknown account is reported plainly. Real
 # workspace users tables are the property, so it needs a real Postgres.

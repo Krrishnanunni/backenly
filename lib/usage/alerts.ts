@@ -158,6 +158,14 @@ async function notify(
       ...(axis !== 'spend' && (level === '50' || level === '80') ? { next: atQuotaSentence(axis, limits, dbBasis) } : {}),
     },
   })
+
+  // The spend limit is money, which stays between Backenly and the account's
+  // owner: a channel is told about the quotas its projects share.
+  if (axis !== 'spend' && level !== '50') {
+    void import('@/lib/approvals/channels/alerts')
+      .then((m) => m.announceUsage(billingAccountId, { resource, level, used: usedLabel, limit: limitLabel }))
+      .catch(() => {})
+  }
 }
 
 /**

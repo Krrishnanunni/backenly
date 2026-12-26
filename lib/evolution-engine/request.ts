@@ -185,6 +185,7 @@ export async function raiseRequest(projectId: string, evolution: EvolutionReques
     },
     select: { id: true },
   })
+  void import('@/lib/approvals/channels/alerts').then((m) => m.announceArchitecture(projectId, row.id)).catch(() => {})
   return row.id
 }
 

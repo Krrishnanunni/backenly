@@ -13,19 +13,20 @@
 
 import { prisma } from '@/lib/db/prisma'
 
-const waiting = (projectId: string) => ({
+/** A project's agent requests that still wait, as a filter. */
+export const waitingApprovals = (projectId: string) => ({
   projectId,
   status: 'pending',
   expiresAt: { gt: new Date() },
 })
 
 export async function countPendingAgentApprovals(projectId: string): Promise<number> {
-  return prisma.agentApprovalRequest.count({ where: waiting(projectId) })
+  return prisma.agentApprovalRequest.count({ where: waitingApprovals(projectId) })
 }
 
 export async function listPendingAgentApprovals(projectId: string, take = 10) {
   const rows = await prisma.agentApprovalRequest.findMany({
-    where: waiting(projectId),
+    where: waitingApprovals(projectId),
     orderBy: { createdAt: 'desc' },
     take,
     select: { id: true, tool: true, target: true, toolArgs: true, createdAt: true, expiresAt: true },

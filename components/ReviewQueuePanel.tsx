@@ -38,7 +38,7 @@ import { findingOriginLabel } from '@/lib/core/finding-origin'
 import { isEvolutionApprovalFinding } from '@/lib/core/types'
 import { EvolutionRequestRow } from '@/components/autonomy/EvolutionRequestRow'
 import { approvalTitle, BACKENLY_CARDS } from '@/lib/mcp/approval-title'
-import type { ApprovalCard, ApprovalCardGiven } from '@/lib/mcp/approval-card'
+import { shownRequest, type ApprovalCard, type ApprovalCardGiven } from '@/lib/mcp/approval-card'
 import { EDGE, WELL } from '@/components/console/tokens'
 import { onArchitectureChange } from '@/components/autonomy/architecture-decisions'
 import { MaintenanceLadderRow, useMaintenanceLadder } from '@/components/MaintenanceLadderPanel'
@@ -1000,45 +1000,6 @@ export function AgentRequestRow({
 /** Statements shown before "Show the full request". */
 const MAX_STATEMENTS = 6
 
-/** A request as its card shows it: Backenly's words, the lines approving applies, what the call carries, and the agent's words. */
-interface ShownRequest {
-  prose: string
-  linesTitle: string | null
-  lines: string[]
-  given: ApprovalCardGiven[]
-  agentWords: string
-}
-
-/**
- * What a request's card shows. A card Backenly composed is rendered from its
- * fields (lib/mcp/approval-card.ts), so nothing an agent wrote can stand in
- * for Backenly's words or for a line that runs. A request stored as one text
- * by an older server is split only where that text is Backenly's own: a merge
- * and a migration held for review, whose lines are the statements that run.
- * Any other text may hold an agent's words, so none of it is shown as a line
- * that runs: it is the agent's, unchecked, unless Backenly or a restore wrote it.
- */
-function shownRequest(a: AgentApproval, restore: boolean, fromBackenly: boolean): ShownRequest {
-  if (a.card) {
-    return {
-      prose: a.card.prose,
-      linesTitle: a.card.linesTitle ?? null,
-      lines: a.card.lines,
-      given: a.card.given ?? [],
-      agentWords: a.card.agentWrote ?? '',
-    }
-  }
-  if (a.tool === 'merge_branch' || a.tool === 'apply_migration') {
-    const { prose, statements } = splitRequest(a.message, a.target)
-    return { prose, linesTitle: null, lines: statements, given: [], agentWords: '' }
-  }
-  const prose = a.message.replace(/^Requested by an agent[^:\n]*:\s*/, '').trim()
-  const theirs = !restore && !fromBackenly && (BACKENLY_CARDS.has(a.tool) || (!!prose && prose !== a.target))
-  return theirs
-    ? { prose: '', linesTitle: null, lines: [], given: [], agentWords: prose }
-    : { prose, linesTitle: null, lines: [], given: [], agentWords: '' }
-}
-
 /**
  * What approving applies, one entry per statement, rule or function, each
  * numbered and set apart, so a line break inside one (a multi-line statement,
@@ -1071,25 +1032,6 @@ function GivenText({ given }: { given: ApprovalCardGiven }) {
       <CodeBlock>{given.text || '(empty)'}</CodeBlock>
     </div>
   )
-}
-
-/**
- * The text an older server stored for a merge or a held migration, split where
- * it lists what it applies: the sentence that introduces them, and the
- * statements, one per line. Only those texts are split (shownRequest): they
- * hold no words of an agent's. The headline already names the target, so the
- * sentence that repeats it, and the "Requested by an agent over MCP" prefix
- * the facts say again, are left out of the sentence.
- */
-function splitRequest(message: string, target: string): { prose: string; statements: string[] } {
-  const at = message.search(/in order:\s*\n/)
-  let prose = at === -1 ? message : message.slice(0, message.indexOf(':', at) + 1)
-  const statements = at === -1
-    ? []
-    : message.slice(message.indexOf(':', at) + 1).split('\n').map(s => s.trim()).filter(Boolean)
-  prose = prose.replace(/^Requested by an agent[^:\n]*:\s*/, '')
-  if (statements.length > 0 && prose.startsWith(`${target}.`)) prose = prose.slice(target.length + 1).trim()
-  return { prose: prose.trim(), statements }
 }
 
 /**

@@ -6,7 +6,8 @@
  * own. It may never decide that a production table is restructured: that is a
  * person's consent to one exact plan version. Agents (Claude Code, Cursor,
  * Codex over MCP) may read proposals and outcomes and must never be able to
- * approve, pause, resume or undo one.
+ * approve, pause, resume or undo one. Slack and Discord are told of a request
+ * and link to it; a button there decides none.
  *
  * Source-level assertions, in the style of maintenance-gates-are-live: a
  * behavioural test proves the door works on the path it drives; these prove
@@ -46,10 +47,12 @@ describe('the decision door', () => {
   it('declining is decided there too, at the same floor: the generic dismiss refuses the type', () => {
     expect(read(ROUTE)).toMatch(/action === 'dismiss'[\s\S]*dismissRequest\(/)
     expect(read(ROUTE)).toMatch(/floor: 'administer'/)
-    const health = read('app/api/projects/[id]/health/route.ts')
-    const post = health.slice(health.indexOf('export async function POST'))
-    expect(post).toMatch(/if \(isEvolutionApprovalFinding\(finding\.type\)\) \{\s*(\/\/[^\n]*\n\s*)*return NextResponse\.json\(/)
-    expect(post).not.toMatch(/recordDecline/)
+    // One function, for the console's dismiss and for a button in Slack or Discord.
+    expect(read('app/api/projects/[id]/health/route.ts')).toMatch(/dismissFinding\(/)
+    const shared = read('lib/core/finding-approval.ts')
+    const dismiss = shared.slice(shared.indexOf('export async function dismissFinding'))
+    expect(dismiss).toMatch(/if \(isEvolutionApprovalFinding\(finding\.type\)\) \{\s*(\/\/[^\n]*\n\s*)*return \{/)
+    expect(dismiss).not.toMatch(/recordDecline/)
   })
 
   it('takes the spec from the request row, never from the body', () => {
@@ -64,14 +67,16 @@ describe('the decision door', () => {
   })
 })
 
-describe('agents can read and never decide', () => {
-  const AGENT_SURFACES = [...walk('lib/mcp'), ...walk('lib/ai/brain'), ...walk('app/api/mcp')]
+describe('agents and chat can read and never decide', () => {
+  const AGENTS = [...walk('lib/mcp'), ...walk('lib/ai/brain'), ...walk('app/api/mcp')]
+  const CHAT = [...walk('lib/approvals'), ...walk('app/api/integrations')]
 
-  it('finds the agent surfaces it is guarding', () => {
-    expect(AGENT_SURFACES.length).toBeGreaterThan(5)
+  it('finds the surfaces it is guarding', () => {
+    expect(AGENTS.length).toBeGreaterThan(5)
+    expect(CHAT.length).toBeGreaterThan(5)
   })
 
-  it.each(AGENT_SURFACES)('%s reaches no decision', file => {
+  it.each([...AGENTS, ...CHAT])('%s reaches no decision', file => {
     expect(read(file)).not.toMatch(DECISIONS)
   })
 
@@ -92,12 +97,13 @@ describe('the request row cannot be approved by any generic path', () => {
     expect(src).toMatch(/status: 'pending_approval'/)
   })
 
-  it.each([
-    'app/api/projects/[id]/health/route.ts',
-    'app/api/projects/[id]/health/approve/route.ts',
-    'lib/ai/approval-manager.ts',
-  ])('%s refuses it', file => {
-    expect(read(file)).toMatch(/isEvolutionApprovalFinding\(/)
+  it.each(['approveFinding', 'dismissFinding'])('%s, which the console and chat share, refuses it', name => {
+    const [, body] = read('lib/core/finding-approval.ts').split(`export async function ${name}`)
+    expect(body.split('\nexport ')[0]).toMatch(/isEvolutionApprovalFinding\(/)
+  })
+
+  it('the approval manager refuses it', () => {
+    expect(read('lib/ai/approval-manager.ts')).toMatch(/isEvolutionApprovalFinding\(/)
   })
 
   it('is never shown to a model, or rewritten, by the escalation diagnosis', () => {

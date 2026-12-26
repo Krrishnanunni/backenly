@@ -26,10 +26,12 @@
  * or the record a regional project keeps in its region) and is part of the
  * digest an approval sends back (lib/mcp/approval-request-bodies.ts), so what
  * runs is what the card showed. A request stored without one (older servers)
- * is rendered from its text, conservatively (components/ReviewQueuePanel.tsx).
+ * is rendered from its text, conservatively (shownRequest, below).
  *
  * No server imports: the Review Queue reads this in the browser.
  */
+
+import { BACKENLY_CARDS } from './approval-title'
 
 export interface ApprovalCardGiven {
   /** What the text is, in Backenly's words: "The description Backenly's model writes the code from". */
@@ -92,4 +94,69 @@ export function cardLength(card: ApprovalCard): number {
     (card.given ?? []).reduce((n, g) => n + g.label.length + g.text.length, 0) +
     (card.agentWrote?.length ?? 0)
   )
+}
+
+/** A request as its card shows it: Backenly's words, the lines approving applies, what the call carries, and the agent's words. */
+export interface ShownRequest {
+  prose: string
+  linesTitle: string | null
+  lines: string[]
+  given: ApprovalCardGiven[]
+  agentWords: string
+}
+
+/**
+ * What a request's card shows. A card Backenly composed is rendered from its
+ * fields, so nothing an agent wrote can stand in for Backenly's words or for a
+ * line that runs. A request stored as one text by an older server is split only
+ * where that text is Backenly's own: a merge and a migration held for review,
+ * whose lines are the statements that run. Any other text may hold an agent's
+ * words, so none of it is shown as a line that runs: it is the agent's,
+ * unchecked, unless Backenly or a restore wrote it.
+ *
+ * One function for the Review Queue and the cards posted to Slack and Discord
+ * (lib/approvals/channels/cards.ts), so neither says more or less than the other.
+ */
+export function shownRequest(
+  a: { tool: string; target: string; message: string; card?: ApprovalCard | null },
+  restore: boolean,
+  fromBackenly: boolean,
+): ShownRequest {
+  if (a.card) {
+    return {
+      prose: a.card.prose,
+      linesTitle: a.card.linesTitle ?? null,
+      lines: a.card.lines,
+      given: a.card.given ?? [],
+      agentWords: a.card.agentWrote ?? '',
+    }
+  }
+  if (a.tool === 'merge_branch' || a.tool === 'apply_migration') {
+    const { prose, statements } = splitRequest(a.message, a.target)
+    return { prose, linesTitle: null, lines: statements, given: [], agentWords: '' }
+  }
+  const prose = a.message.replace(/^Requested by an agent[^:\n]*:\s*/, '').trim()
+  const theirs = !restore && !fromBackenly && (BACKENLY_CARDS.has(a.tool) || (!!prose && prose !== a.target))
+  return theirs
+    ? { prose: '', linesTitle: null, lines: [], given: [], agentWords: prose }
+    : { prose, linesTitle: null, lines: [], given: [], agentWords: '' }
+}
+
+/**
+ * The text an older server stored for a merge or a held migration, split where
+ * it lists what it applies: the sentence that introduces them, and the
+ * statements, one per line. Only those texts are split (shownRequest): they
+ * hold no words of an agent's. The headline already names the target, so the
+ * sentence that repeats it, and the "Requested by an agent over MCP" prefix
+ * the facts say again, are left out of the sentence.
+ */
+function splitRequest(message: string, target: string): { prose: string; statements: string[] } {
+  const at = message.search(/in order:\s*\n/)
+  let prose = at === -1 ? message : message.slice(0, message.indexOf(':', at) + 1)
+  const statements = at === -1
+    ? []
+    : message.slice(message.indexOf(':', at) + 1).split('\n').map(s => s.trim()).filter(Boolean)
+  prose = prose.replace(/^Requested by an agent[^:\n]*:\s*/, '')
+  if (statements.length > 0 && prose.startsWith(`${target}.`)) prose = prose.slice(target.length + 1).trim()
+  return { prose: prose.trim(), statements }
 }

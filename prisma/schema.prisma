@@ -271,6 +271,7 @@ model Project {
   workspaceBackups       WorkspaceBackup[]
   healthFindings         HealthFinding[]
   agentApprovalRequests  AgentApprovalRequest[]
+  approvalChannel        ProjectApprovalChannel?
   shareTokens            ShareToken[]
   workspaceBranches      WorkspaceBranch[]
   autonomousActions      AutonomousAction[]
@@ -4450,4 +4451,41 @@ model MaintenanceStepExecution {
   @@index([backgroundJobId])
   @@index([rollbackStatus])
   @@map("maintenance_step_executions")
+}
+
+// A project's Slack and Discord channels: where its approval cards, alerts and
+// digest are posted (lib/approvals/channels).
+model ProjectApprovalChannel {
+  id                       String    @id @default(uuid())
+  projectId                String    @unique
+  slackEnabled             Boolean   @default(false)
+  slackChannelId           String?
+  slackHighRiskChannelId   String?
+  slackAutonomyChannelId   String?
+  // Sealed under the platform's master key (JWTSecretManager.seal).
+  slackBotTokenEnc         String?
+  slackSigningSecretEnc    String?
+  discordEnabled           Boolean   @default(false)
+  discordChannelId         String?
+  discordHighRiskChannelId String?
+  discordAutonomyChannelId String?
+  discordBotTokenEnc       String?
+  discordPublicKey         String?
+  // Discord user id -> the email of their Backenly account.
+  discordUserMap           Json?
+  alertQuotaWarnings       Boolean   @default(true)
+  alertDeploys             Boolean   @default(false)
+  digestEnabled            Boolean   @default(false)
+  digestFrequency          String    @default("weekly") // daily | weekly
+  lastDigestSentAt         DateTime?
+  // When a scheduler last claimed this project's digest, sent or not.
+  digestTriedAt            DateTime?
+  // The ids of the waiting findings already posted here, or that waited before a channel was on. Null until the first look.
+  seenFindings             Json?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_approval_channels")
 }
