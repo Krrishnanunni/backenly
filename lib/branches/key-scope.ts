@@ -54,7 +54,7 @@ export const BRANCH_SCOPED_SURFACES = [
   '/api/v1/{projectId}/db/*',
   '/api/v1/{projectId}/rpc/*',
   '/api/v2/{projectId}/*',
-  '/api/v1/{projectId}/auth/{signup,signin,refresh-token,logout,sessions,otp,otp/verify}',
+  '/api/v1/{projectId}/auth/{signup,signin,me,refresh-token,logout,sessions,otp,otp/verify}',
   '/api/v1/{projectId}/auth/admin/users/*',
 ] as const
 
@@ -66,7 +66,7 @@ export const BRANCH_SCOPED_SURFACES = [
  * so nothing could say which branch the token in it belongs to.
  */
 export const BRANCH_SCOPED_AUTH_ACTIONS: ReadonlySet<string> = new Set([
-  'signup', 'register', 'signin', 'login', 'refresh-token', 'refresh', 'logout', 'sessions',
+  'signup', 'register', 'signin', 'login', 'me', 'refresh-token', 'refresh', 'logout', 'sessions',
   // An emailed code is typed into the app, which presents its key; the code
   // email's link is not, and a branch's code carries none (lib/services/end-user-email-codes.ts).
   'otp',

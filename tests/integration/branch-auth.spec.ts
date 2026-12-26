@@ -85,6 +85,7 @@ import { POST as signupRoute } from '@/app/api/v1/[projectId]/auth/signup/route'
 import { POST as signinRoute } from '@/app/api/v1/[projectId]/auth/signin/route'
 import { POST as refreshRoute } from '@/app/api/v1/[projectId]/auth/refresh-token/route'
 import { POST as logoutRoute } from '@/app/api/v1/[projectId]/auth/logout/route'
+import { GET as meRoute } from '@/app/api/v1/[projectId]/auth/me/route'
 import { fireAiFunctionsOnSignup } from '@/lib/services/ai-functions/executor'
 import { emitEndUserCreated } from '@/lib/services/end-user-auth-events'
 import { trackEndUserActive, canAcceptNewEndUser } from '@/lib/quota/kernel'
@@ -126,6 +127,20 @@ async function auth(action: keyof typeof ROUTES, body: unknown, key?: string) {
       headers,
       body: JSON.stringify(body),
     }),
+    { params: Promise.resolve({ projectId }) },
+  )
+  return { status: res.status, env: res.headers.get('x-backenly-environment'), body: (await res.json()) as any }
+}
+
+async function authMe(userToken?: string, key?: string) {
+  ip++
+  const headers: Record<string, string> = {
+    'x-forwarded-for': `10.77.${Math.floor(ip / 250)}.${ip % 250}`,
+  }
+  if (key) headers['x-api-key'] = key
+  if (userToken) headers.authorization = `Bearer ${userToken}`
+  const res = await meRoute(
+    new NextRequest(`https://backenly.test/api/v1/${projectId}/auth/me`, { method: 'GET', headers }),
     { params: Promise.resolve({ projectId }) },
   )
   return { status: res.status, env: res.headers.get('x-backenly-environment'), body: (await res.json()) as any }
@@ -383,6 +398,20 @@ describe('refresh and logout', () => {
     token = res.body.data.token
   }, 60_000)
 
+  it('reads the signed-in branch user from /auth/me with the branch key, and refuses cross-environment tokens (#1111)', async () => {
+    const res = await authMe(token, previewKey)
+    expect(res.status).toBe(200)
+    expect(res.env).toBe('branch:qa')
+    expect(res.body.data.user.email).toBe('tester@example.test')
+
+    const wrongEnv = await authMe(productionToken, previewKey)
+    expect(wrongEnv.status).toBe(401)
+
+    const onMain = await authMe(token)
+    expect(onMain.status).toBe(401)
+    expect(onMain.body.error.code).toBe('BRANCH_TOKEN_ON_MAIN')
+  }, 60_000)
+
   it('refreshes a branch session on the branch, and keeps it a branch session', async () => {
     const res = await auth('refresh-token', { token }, previewKey)
     expect(res.status).toBe(200)
@@ -471,6 +500,15 @@ describe('the Express runtime (the self-host door)', () => {
     expect((jwt.decode(body.data.token) as any).br).toBe(qa.id)
     expect(await emails(qa.schemaName)).toContain('runtime@example.test')
     expect(await emails(mainSchema)).not.toContain('runtime@example.test')
+
+    const meRes = await fetch(`${base}/api/v1/${projectId}/auth/me`, {
+      method: 'GET',
+      headers: { 'x-api-key': previewKey, authorization: `Bearer ${body.data.token}` },
+    })
+    const meBody = (await meRes.json()) as any
+    expect(meRes.status).toBe(200)
+    expect(meRes.headers.get('x-backenly-environment')).toBe('branch:qa')
+    expect(meBody.data.user.email).toBe('runtime@example.test')
   }, 60_000)
 
   it('still refuses the emailed flows to a branch key', async () => {
