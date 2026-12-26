@@ -51,7 +51,7 @@ A branch has no separate host. Its endpoint is the project's usual base URL, `ht
 
 ## End-user auth on a branch
 
-Send the preview key on `POST /api/v1/{projectId}/auth/signup`, `/auth/signin`, `/auth/refresh-token` and `/auth/logout` (and the `/auth/register`, `/auth/login` and `/auth/refresh` aliases). The user is created and checked in the branch's own `users` table; production's is untouched. Without a key, or with a main key, these endpoints run on production as always.
+Send the preview key on `POST /api/v1/{projectId}/auth/signup`, `/auth/signin`, `/auth/refresh-token` and `/auth/logout` (and the `/auth/register`, `/auth/login` and `/auth/refresh` aliases). `GET /auth/me` with the preview key and a branch token answers with the branch's user. The user is created and checked in the branch's own `users` table; production's is untouched. Without a key, or with a main key, these endpoints run on production as always.
 
 - The token they return works only on that branch. Send it as `X-User-Token` together with the preview key, and row-level security on the branch sees that user.
 - A production token sent with the preview key is refused with `PRODUCTION_TOKEN_ON_BRANCH`. A branch token sent to production is refused with `BRANCH_TOKEN_ON_MAIN`, and one from another branch with `BRANCH_TOKEN_MISMATCH`.

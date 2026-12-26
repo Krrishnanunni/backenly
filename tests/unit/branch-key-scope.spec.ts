@@ -40,6 +40,7 @@ describe('isBranchScopedRuntimePath', () => {
     `/api/v1/${ID}/auth/register`,
     `/api/v1/${ID}/auth/signin`,
     `/api/v1/${ID}/auth/login`,
+    `/api/v1/${ID}/auth/me`,
     `/api/v1/${ID}/auth/refresh-token`,
     `/api/v1/${ID}/auth/refresh`,
     `/api/v1/${ID}/auth/logout`,
@@ -70,6 +71,7 @@ describe('isBranchScopedRuntimePath', () => {
     `/api/v1/${ID}/auth/magic`,
     `/api/v1/${ID}/auth/google`,
     `/api/v1/${ID}/auth/signup/extra`,
+    `/api/v1/${ID}/auth/me/extra`,
     `/api/v1/${ID}/auth/admin`,
     // The code email's link is opened from an inbox with no key.
     `/api/v1/${ID}/auth/otp/link`,
@@ -150,7 +152,7 @@ describe('branchSurfaceRefusal', () => {
       '/api/v1/{projectId}/db/*',
       '/api/v1/{projectId}/rpc/*',
       '/api/v2/{projectId}/*',
-      '/api/v1/{projectId}/auth/{signup,signin,refresh-token,logout,sessions,otp,otp/verify}',
+      '/api/v1/{projectId}/auth/{signup,signin,me,refresh-token,logout,sessions,otp,otp/verify}',
       '/api/v1/{projectId}/auth/admin/users/*',
     ])
   })
