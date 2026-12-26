@@ -127,7 +127,7 @@ describe('an object says how long it may be kept, as its bucket allows', () => {
             new NextRequest(`http://test.local/api/v1/${projectId}/storage/upload-multipart?action=initiate`, {
               method: 'POST',
               headers: { 'content-type': 'application/json', 'x-api-key': serviceKey },
-              body: JSON.stringify({ filename: 'clip.mp4', contentType: 'video/mp4', contentLength: 1024, bucket }),
+              body: JSON.stringify({ filename: 'photo.png', contentType: 'image/png', contentLength: 1024, bucket }),
             }),
             { params: Promise.resolve({ projectId }) },
           )
