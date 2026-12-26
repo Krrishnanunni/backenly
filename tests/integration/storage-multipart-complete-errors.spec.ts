@@ -15,6 +15,14 @@ import crypto from 'crypto'
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
 import { hashApiKey } from '@/server/lib/end-user-identity'
+import { assertQuotaAvailable, QuotaExceededError } from '@/lib/services/storageQuota'
+
+// The real check, which a test may have answer otherwise once.
+jest.mock('@/lib/services/storageQuota', () => {
+  const real = jest.requireActual('@/lib/services/storageQuota')
+  return { ...real, assertQuotaAvailable: jest.fn(real.assertQuotaAvailable) }
+})
+const quotaCheck = assertQuotaAvailable as jest.MockedFunction<typeof assertQuotaAvailable>
 
 let ownerId: string
 let projectId: string
@@ -376,5 +384,80 @@ describe('S3 multipart bucket file rules, size limits, and assembled measurement
     } finally {
       send.mockRestore()
     }
+  }, 60_000)
+
+  /** Complete with S3 answering `head` when it is asked what it put together. */
+  async function completeMeasured(uploadId: string, head: () => unknown) {
+    const { S3Client } = await import('@aws-sdk/client-s3')
+    const sent: Array<{ name: string; input: any }> = []
+    const send = jest.spyOn(S3Client.prototype, 'send').mockImplementation(async (cmd: any) => {
+      const name = cmd?.constructor?.name
+      sent.push({ name, input: cmd.input })
+      return name === 'HeadObjectCommand' ? head() : {}
+    })
+    try {
+      return { ...(await complete(uploadId)), sent }
+    } finally {
+      send.mockRestore()
+    }
+  }
+
+  it.each([
+    ['S3 does not answer', () => { throw s3Error('InternalError', 500) }],
+    ['S3 gives no size', () => ({})],
+  ])('stores nothing on the declared size alone: %s', async (_when, head) => {
+    const up = await openUpload()
+    const res = await completeMeasured(up.uploadId, head)
+    expect(res.status).toBe(503)
+    expect(res.sent.find((c) => c.name === 'DeleteObjectCommand')?.input).toMatchObject({ Key: up.s3Key })
+    expect(await statusOf(up.rowId)).toBe('gone')
+  }, 60_000)
+
+  it('refuses an assembled file the plan has no room for, and removes it', async () => {
+    const up = await openUpload()
+    quotaCheck.mockImplementationOnce(async (_project, size) => {
+      throw new QuotaExceededError(`no room for ${size}`, {} as any)
+    })
+    const res = await completeMeasured(up.uploadId, () => ({ ContentLength: 7 * 1024 * 1024 }))
+    expect(res.status).toBe(413)
+    expect(res.body.error).toMatchObject({ code: 'PLAN_LIMIT_EXCEEDED', message: `no room for ${7 * 1024 * 1024}` })
+    expect(res.sent.map((c) => c.name)).toContain('DeleteObjectCommand')
+    expect(await statusOf(up.rowId)).toBe('gone')
+  }, 60_000)
+
+  it('leaves no file behind when the plan cannot be read', async () => {
+    const up = await openUpload()
+    quotaCheck.mockRejectedValueOnce(new Error('database away'))
+    const res = await completeMeasured(up.uploadId, () => ({ ContentLength: 1024 }))
+    expect(res.status).toBe(503)
+    expect(res.sent.map((c) => c.name)).toContain('DeleteObjectCommand')
+    expect(await statusOf(up.rowId)).toBe('gone')
+  }, 60_000)
+
+  it('gives a file sent without a type the one its extension names, on both drivers', async () => {
+    const bucket = await prisma.storageBucket.create({ data: { name: `clips-${crypto.randomBytes(4).toString('hex')}`, projectId, allowedMimeTypes: ['video/mp4'], allowedExtensions: [] } })
+    const body = { bucket: bucket.name, filename: 'clip.mp4', contentType: 'application/octet-stream', contentLength: 2048 }
+    const typeOf = async (uploadId: string) =>
+      (await prisma.storageFile.findFirst({ where: { projectId, metadata: { path: ['uploadId'], equals: uploadId } } }))?.mimeType
+
+    const onS3 = await initiateS3(body)
+    expect(onS3.result.status).toBe(200)
+    expect(onS3.sent.find((c) => c.name === 'CreateMultipartUploadCommand')?.input.ContentType).toBe('video/mp4')
+    expect(await typeOf(onS3.result.body.data.uploadId)).toBe('video/mp4')
+
+    process.env.STORAGE_DRIVER = 'local'
+    try {
+      const local = await initiateS3(body)
+      expect(local.result.body.data.driver).toBe('local')
+      expect(await typeOf(local.result.body.data.uploadId)).toBe('video/mp4')
+    } finally {
+      process.env.STORAGE_DRIVER = 's3'
+    }
+  }, 60_000)
+
+  it.each([-1, 0, 1.5, '2048', 1e300])('refuses a contentLength of %p before anything is opened', async (contentLength) => {
+    const { result, sent } = await initiateS3({ filename: 'photo.png', contentType: 'image/png', contentLength, bucket: 'videos' })
+    expect(result.status).toBe(400)
+    expect(sent).toEqual([])
   }, 60_000)
 })
