@@ -7,8 +7,9 @@
  * queue's rule: a person must be able to read everything an approval runs. So
  * the approve button is offered only where the card shows all of it. The rest
  * are approved in the console, and the card says why: code to read, text
- * Backenly acts on that an agent wrote, a result shown once, a request longer
- * than a message holds, or a project whose data stays in another region.
+ * Backenly acts on that an agent wrote, a repair an AI wrote, a result shown
+ * once, a request longer than a message holds, or a project whose data stays
+ * in another region.
  *
  * Such a project's card names the kind of request and nothing in it: its
  * words, its target and its call are kept in its region
@@ -37,7 +38,11 @@ const KEPT_IN_REGION = 'This project’s data stays in its own region, so the re
 const HAS_CODE = 'It puts code into production, which is read there first.'
 const HAS_GIVEN_TEXT = 'It carries text your agent wrote that Backenly acts on, which is read there first.'
 const SHOWN_ONCE = 'Its result can hold a credential, which is shown once, to the person who approves it.'
+const WRITTEN_BY_AI = 'Its repair was written by AI for this finding, and is read there before it runs.'
 export const TOO_LONG = 'It is too long to show here in full.'
+
+/** What a channel reads of a repair that ran and failed. Its error can quote a row, so it stays in the console. */
+const TRIED = 'Backenly tried this repair and could not confirm that it worked. The console says what happened.'
 
 /** Calls whose result is a new credential, shown once to whoever approves the call: a chat message must not hold it. */
 const RETURNS_A_CREDENTIAL = /^rotate_|^create_api_key$/
@@ -146,8 +151,8 @@ export function repairDigest(finding: { id: string; type: string; details: unkno
   return createHash('sha256').update(JSON.stringify([finding.id, finding.type, fix])).digest('hex')
 }
 
-/** A finding whose repair waits for a person. `reason` is why it was held. Null when there is no such finding. */
-export async function findingCard(projectId: string, findingId: string, reason = ''): Promise<ApprovalCardView | null> {
+/** A finding whose repair waits for a person, and why it waits, as the queue says it. Null when there is no such finding. */
+export async function findingCard(projectId: string, findingId: string): Promise<ApprovalCardView | null> {
   const row = await prisma.healthFinding.findFirst({ where: { id: findingId, projectId } })
   if (!row || isEvolutionApprovalFinding(row.type)) return null
   const critical = row.severity === 'critical'
@@ -169,16 +174,24 @@ export async function findingCard(projectId: string, findingId: string, reason =
     return { ...base, title: findingTitle(row, false), text: '', dismissLabel, approve: { consoleOnly: KEPT_IN_REGION }, handover: false }
   }
   const details = (row.details ?? {}) as Record<string, unknown>
+  const [{ heldBecauseFor }, { liveProposalFor }] = await Promise.all([
+    import('@/lib/autonomy/trust-report'),
+    import('@/lib/autonomy/ai-proposals'),
+  ])
+  const held = heldBecauseFor(row.type, row.severity, details)
   return {
     ...base,
     title: findingTitle(row, true),
-    text: oneLine(reason),
+    text: held.kind === 'escalated' ? TRIED : oneLine(held.text),
     dismissLabel,
     approve: row.type === 'ai_action_pending'
       ? { consoleOnly: SHOWN_ONCE }
-      : hasExecutableFix(row.type, details)
-        ? { label: labels?.approve ?? 'Approve & fix', digest: repairDigest(row) }
-        : { consoleOnly: 'Backenly has no automatic fix for it, and says there what to do instead.' },
+      // The queue offers the AI's repair in place of the ordinary one.
+      : (await liveProposalFor(projectId, findingId))
+        ? { consoleOnly: WRITTEN_BY_AI }
+        : hasExecutableFix(row.type, details)
+          ? { label: labels?.approve ?? 'Approve & fix', digest: repairDigest(row) }
+          : { consoleOnly: 'Backenly has no automatic fix for it, and says there what to do instead.' },
     handover: true,
   }
 }

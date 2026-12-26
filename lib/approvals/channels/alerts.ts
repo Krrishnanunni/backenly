@@ -3,11 +3,12 @@
  * that waits for a person, a deploy, a quota nearly or fully used, and the
  * daily or weekly digest.
  *
- * The work that calls these never waits for a chat platform and never fails
- * with one: nothing here throws.
+ * What happened never waits for a chat platform and never fails with one: no
+ * announcement throws. Only the scheduler's two passes do, for it to log.
  */
 
-import type { ProjectApprovalChannel } from '@prisma/client'
+import { Prisma, type ProjectApprovalChannel } from '@prisma/client'
+import { isEvolutionApprovalFinding } from '@/lib/core/types'
 import { prisma } from '@/lib/db/prisma'
 import { quotesKeptHere } from '@/lib/data-plane/residency'
 import { liveAccountProjectsWhere } from '@/lib/usage/account'
@@ -20,6 +21,10 @@ import { appUrl, consoleUrl, type ApprovalCardView, type NoticeView, type Routin
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
+
+const CHANNEL_ON = { OR: [{ slackEnabled: true }, { discordEnabled: true }] }
+/** A finding nobody has settled yet. */
+const UNRESOLVED = { in: ['open', 'pending_approval'] }
 
 type Post = [Routing, ChannelMessage]
 
@@ -44,10 +49,6 @@ async function announce(projectId: string, write: (row: ProjectApprovalChannel) 
 /** A call an agent, or Backenly, asked to run (lib/mcp/approvals.ts). */
 export const announceAgentRequest = (projectId: string, approvalId: string) =>
   announce(projectId, async () => card(await agentRequestCard(projectId, approvalId)))
-
-/** A finding whose repair waits for a person, and why it was held (lib/core/auto-fix-engine.ts). */
-export const announceFinding = (projectId: string, findingId: string, reason: string) =>
-  announce(projectId, async () => card(await findingCard(projectId, findingId, reason)))
 
 /** A change to the architecture that waits for consent (lib/evolution-engine/request.ts). */
 export const announceArchitecture = (projectId: string, findingId: string) =>
@@ -88,7 +89,7 @@ export async function announceUsage(
     const rows = await prisma.projectApprovalChannel.findMany({
       where: {
         alertQuotaWarnings: true,
-        OR: [{ slackEnabled: true }, { discordEnabled: true }],
+        ...CHANNEL_ON,
         project: liveAccountProjectsWhere(billingAccountId),
       },
     })
@@ -109,13 +110,70 @@ export async function announceUsage(
   }
 }
 
+// ── Repairs ──────────────────────────────────────────────────────────────────
+
+/** How many repairs of one project get a card in one pass. One message counts the rest. */
+const CARDS_AT_ONCE = 5
+
+/**
+ * Post a card for each repair that has started to wait for a person. Run every
+ * minute by the home region's scheduler (lib/services/cron-runner.ts), over
+ * what waits and not from where a repair is held: the repair loop, the
+ * observer, an import and an AI's proposal each hold them, and one that forgot
+ * to say so would be a repair no channel hears of.
+ *
+ * A project's row keeps the findings a pass has seen until they are settled, so
+ * one the loop tries again, and that waits again, is not posted twice. What
+ * waited before the project's channels were on is noted there, and not posted.
+ */
+export async function announceWaitingRepairs(): Promise<void> {
+  const rows = await prisma.projectApprovalChannel.findMany({ where: { ...CHANNEL_ON, project: { deletedAt: null } } }).catch((err) => {
+    if (isMissingTable(err)) return []
+    throw err
+  })
+  if (rows.length === 0) return
+  const waiting = await prisma.healthFinding.findMany({
+    where: { projectId: { in: rows.map((row) => row.projectId) }, status: 'pending_approval' },
+    orderBy: { detectedAt: 'asc' },
+    select: { id: true, projectId: true, type: true, severity: true },
+  })
+  const news = rows.flatMap((row) => {
+    const seen = row.seenFindings as string[] | null
+    const unseen = waiting.filter((f) => f.projectId === row.projectId && !isEvolutionApprovalFinding(f.type) && !seen?.includes(f.id))
+    return seen && unseen.length === 0 ? [] : [{ row, seen, unseen }]
+  })
+  // A few projects at a time: the rest are still news a minute later.
+  await Promise.all(news.slice(0, 10).map(async ({ row, seen, unseen }) => {
+    const kept = seen?.length ? await prisma.healthFinding.findMany({ where: { id: { in: seen }, status: UNRESOLVED }, select: { id: true } }) : []
+    // Claimed before anything is posted, so two schedulers never both post it.
+    const claim = await prisma.projectApprovalChannel.updateMany({
+      where: { id: row.id, seenFindings: { equals: seen ?? Prisma.DbNull } },
+      data: { seenFindings: [...kept, ...unseen].map((f) => f.id) },
+    })
+    if (claim.count !== 1 || !seen) return
+    const { projectId } = row
+    const first = [...unseen.filter((f) => f.severity === 'critical'), ...unseen.filter((f) => f.severity !== 'critical')]
+    for (const { id } of first.slice(0, CARDS_AT_ONCE)) await announce(projectId, async () => card(await findingCard(projectId, id)))
+    const left = unseen.length - CARDS_AT_ONCE
+    if (left > 0) await announce(projectId, () => moreWaiting(projectId, left))
+  }))
+}
+
+async function moreWaiting(projectId: string, count: number): Promise<Post | null> {
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { name: true } })
+  return project && notice({
+    title: `${project.name}: ${count.toLocaleString('en-US')} more ${count === 1 ? 'repair is' : 'repairs are'} waiting for approval`,
+    text: '',
+    link: { label: 'Open the Review Queue', url: consoleUrl(projectId) },
+  }, { autonomy: true })
+}
+
 // ── Digest ───────────────────────────────────────────────────────────────────
 
 /** What happened in a project over its digest's period, and how it stands now. Counts only. */
 async function digestNotice(projectId: string, daily: boolean, now: Date): Promise<NoticeView | null> {
   const createdAt = { gte: new Date(now.getTime() - (daily ? 1 : 7) * DAY_MS) }
   const critical = { projectId, severity: 'critical' }
-  const unresolved = { in: ['open', 'pending_approval'] }
   const [project, changes, versions, waiting, findings, criticalNow, lastCritical, branches] = await Promise.all([
     prisma.project.findUnique({ where: { id: projectId }, select: { name: true } }),
     // The changes the History page lists (lib/changes/history.ts, listChanges).
@@ -125,7 +183,7 @@ async function digestNotice(projectId: string, daily: boolean, now: Date): Promi
     prisma.deployment.count({ where: { projectId, createdAt, environment: 'live', status: 'live', version: { not: null } } }),
     countWaiting(projectId),
     prisma.healthFinding.count({ where: { projectId, status: 'open' } }),
-    prisma.healthFinding.count({ where: { ...critical, status: unresolved } }),
+    prisma.healthFinding.count({ where: { ...critical, status: UNRESOLVED } }),
     prisma.healthFinding.findFirst({ where: critical, orderBy: { detectedAt: 'desc' }, select: { detectedAt: true } }),
     prisma.workspaceBranch.count({ where: { projectId, status: 'active' } }),
   ])
@@ -171,7 +229,7 @@ export async function runDueDigests(now: Date = new Date()): Promise<number> {
       digestEnabled: true,
       project: { deletedAt: null },
       AND: [
-        { OR: [{ slackEnabled: true }, { discordEnabled: true }] },
+        CHANNEL_ON,
         { OR: [{ digestTriedAt: null }, { digestTriedAt: before(HOUR_MS) }] },
         {
           OR: [

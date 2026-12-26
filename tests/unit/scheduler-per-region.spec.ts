@@ -123,20 +123,30 @@ describe('instrumentation.ts', () => {
   })
 })
 
-describe('runRegionalSystemTasks', () => {
-  // The share every region's scheduler runs for its own projects. Settling
-  // interrupted governed changes and dropping expired vaults used to run only
-  // from a Vercel cron route, which nothing on AWS calls.
+describe('the two shares of the system tasks', () => {
   const runner = fs
     .readFileSync(path.join(process.cwd(), 'lib/services/cron-runner.ts'), 'utf8')
     .replace(/\/\/[^\n]*/g, '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
-  const start = runner.indexOf('export async function runRegionalSystemTasks(')
-  const body = runner.slice(start, runner.indexOf('\n}\n', start))
-
-  it('settles this region\'s interrupted governed changes and drops its expired change vaults', () => {
+  const bodyOf = (name: string) => {
+    const start = runner.indexOf(`export async function ${name}(`)
     expect(start).toBeGreaterThan(0)
+    return runner.slice(start, runner.indexOf('\n}\n', start))
+  }
+
+  // The share every region's scheduler runs for its own projects. Settling
+  // interrupted governed changes and dropping expired vaults used to run only
+  // from a Vercel cron route, which nothing on AWS calls.
+  it('every region settles its interrupted governed changes and drops its expired change vaults', () => {
+    const body = bodyOf('runRegionalSystemTasks')
     expect(body).toContain('settleInterruptedChangesHere(now)')
     expect(body).toContain('purgeExpiredVaultsHere(now)')
+  })
+
+  // Nothing else calls either: without the scheduler, no channel hears of a repair or gets a digest.
+  it('the home region posts to Slack and Discord what waits and the digests that are due', () => {
+    const body = bodyOf('runPlatformSystemTasks')
+    expect(body).toContain('announceWaitingRepairs()')
+    expect(body).toContain('runDueDigests()')
   })
 })

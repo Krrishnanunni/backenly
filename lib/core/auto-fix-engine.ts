@@ -307,10 +307,6 @@ export async function runAutoFix(
       where: { id: findingId },
       data: { status: 'pending_approval' },
     })
-    // Not awaited: the repair waits for a person, not for a chat platform.
-    void import('@/lib/approvals/channels/alerts')
-      .then((m) => m.announceFinding(projectId, findingId, classification.reason))
-      .catch(() => {})
     await _writeAuditLog(projectId, 'HEALTH_FIX_AWAITING_APPROVAL', {
       findingId,
       findingType: type,

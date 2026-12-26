@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
  */
 
 import { NextRequest, NextResponse } from 'next/server'
-import type { ProjectApprovalChannel } from '@prisma/client'
+import { Prisma, type ProjectApprovalChannel } from '@prisma/client'
 import { z } from 'zod'
 import { withProjectAccess } from '@/lib/auth/route-protection'
 import { prisma } from '@/lib/db/prisma'
@@ -111,7 +111,13 @@ export const PUT = withProjectAccess(async (req: NextRequest, { user, projectId 
     return refuse('Discord needs a channel ID, a bot token and the application’s public key before it can be on.')
   }
 
-  const saved = await prisma.projectApprovalChannel.upsert({ where: { projectId }, create: { projectId, ...data }, update: data })
+  // With both off nobody is told of anything, so what waits when one is turned on again is not news (lib/approvals/channels/alerts.ts).
+  const off = !next.slackEnabled && !next.discordEnabled
+  const saved = await prisma.projectApprovalChannel.upsert({
+    where: { projectId },
+    create: { projectId, ...data },
+    update: { ...data, ...(off ? { seenFindings: Prisma.DbNull } : {}) },
+  })
   const changed = (Object.keys(data) as Array<keyof typeof data>).filter(
     (key) => JSON.stringify(data[key]) !== JSON.stringify(before?.[key] ?? null),
   )

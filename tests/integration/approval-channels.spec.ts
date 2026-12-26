@@ -95,7 +95,7 @@ import { prisma } from '@/lib/db/prisma'
 import { POST as slackEndpoint } from '@/app/api/integrations/approvals/slack/route'
 import { POST as discordEndpoint } from '@/app/api/integrations/approvals/discord/[projectId]/route'
 import { GET as readSettings, POST as postSettings, PUT as saveSettings } from '@/app/api/projects/[id]/approval-channels/route'
-import { announceAgentRequest, announceArchitecture, announceDeploy, announceFinding, announceUsage, runDueDigests } from '@/lib/approvals/channels/alerts'
+import { announceAgentRequest, announceArchitecture, announceDeploy, announceUsage, announceWaitingRepairs, runDueDigests } from '@/lib/approvals/channels/alerts'
 import { encodeDiscordCustomId } from '@/lib/approvals/channels/discord'
 import type { ChannelButtonPayload } from '@/lib/approvals/channels/types'
 import { closeChangeLockPool } from '@/lib/changes/lock'
@@ -175,6 +175,17 @@ const finding = (type: string, details: Record<string, unknown>, severity = 'war
   prisma.healthFinding.create({ data: { projectId, type, severity, status: 'pending_approval', details: details as any } })
 
 const request = (id: string) => prisma.agentApprovalRequest.findUniqueOrThrow({ where: { id } })
+
+/** Run a scheduler's pass `times` over at once. The project's row is held while they look, so none can claim it before the others have looked. */
+async function atOnce(times: number, pass: () => Promise<unknown>) {
+  const runs = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM project_approval_channels WHERE "projectId" = ${projectId} FOR UPDATE`
+    const started = Array.from({ length: times }, pass)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    return started
+  })
+  await Promise.all(runs)
+}
 
 /** What was posted to a channel and mentions `about`, once it has been. */
 async function posted(channel: string, about: string): Promise<any> {
@@ -466,11 +477,70 @@ describe('a call an agent asked to run', () => {
 })
 
 describe('a finding whose repair waits for a person', () => {
+  const missingIndex = (tableName: string, over: Record<string, unknown> = {}, severity?: string) =>
+    finding('slow_query_missing_index', { tableName, columnName: 'email', ...over }, severity)
+  const cardsFor = (id: string) => mockSent.filter((s) => s.body.channel === SLACK_CHANNEL && JSON.stringify(s.body).includes(id)).length
+
+  // What waits when a channel is first looked at is noted, not posted.
+  beforeAll(announceWaitingRepairs)
+
+  it('is posted once, however often it waits, and not when it began to while the channels were off', async () => {
+    await save(admin, { slackEnabled: false, discordEnabled: false })
+    const before = await missingIndex('waited_before')
+    await save(admin, { slackEnabled: true, discordEnabled: true })
+    await announceWaitingRepairs()
+
+    const { id } = await missingIndex('waits_now')
+    await atOnce(3, announceWaitingRepairs)
+    expect([cardsFor(before.id), cardsFor(id)]).toEqual([0, 1])
+
+    // The repair loop takes it back to try again, another begins to wait, and then it waits again.
+    const becomes = (status: string) => prisma.healthFinding.update({ where: { id }, data: { status } })
+    await becomes('open')
+    const other = await missingIndex('waits_next')
+    await announceWaitingRepairs()
+    await becomes('pending_approval')
+    await announceWaitingRepairs()
+    expect([cardsFor(id), cardsFor(other.id)]).toEqual([1, 1])
+  }, 60_000)
+
+  it('is counted and not posted beyond the first five that begin to wait at once, critical ones first', async () => {
+    const from = mockSent.length
+    for (let i = 0; i < 7; i++) await missingIndex(`burst_${i}`)
+    const critical = await missingIndex('burst_critical', {}, 'critical')
+    // Announced on its own when it is raised (announceArchitecture), so not one of these.
+    await finding('architecture_evolution', {})
+    await announceWaitingRepairs()
+    const posts = mockSent.slice(from).filter((s) => s.body.channel === SLACK_CHANNEL).map((s) => JSON.stringify(s.body))
+    expect(posts).toHaveLength(6)
+    expect(posts[0]).toContain(critical.id)
+    expect(posts[5]).toContain('3 more repairs are waiting for approval')
+  }, 60_000)
+
+  it('says why it waits as the queue does, without the words of an error, and an AI’s repair is approved in the console', async () => {
+    const held = await missingIndex('held', { heldByAuthority: { narrowings: [{ code: 'recovery_not_implemented', reason: 'strategy none' }] } })
+    const failed = await missingIndex('failed', { escalation: { reason: 'Key (email)=(alice@example.com) is duplicated.' } })
+    const rewritten = await missingIndex('rewritten')
+    await prisma.aiFixProposal.create({
+      data: {
+        projectId, findingId: rewritten.id, action: 'CREATE_INDEX', params: {}, proposalVersion: 'v', evidenceFingerprint: 'e',
+        catalogFingerprint: 'c', model: 'm', rationale: 'r', expiresAt: new Date(Date.now() + HOUR),
+      },
+    })
+    await announceWaitingRepairs()
+    const [a, b, c] = await Promise.all([held, failed, rewritten].map((f) => posted(SLACK_CHANNEL, f.id)))
+    expect(JSON.stringify(a)).toContain('Backenly could not undo this fix on its own if it went wrong')
+    expect(JSON.stringify(b)).toContain('could not confirm that it worked')
+    expect(JSON.stringify(b)).not.toMatch(/alice|duplicated/)
+    expect(JSON.stringify(c)).toContain('written by AI')
+    expect([a, b, c].map((card) => 'backenly_approve' in buttonsOf(card))).toEqual([true, true, false])
+  }, 60_000)
+
   it('approved by a developer leaves what the console leaves', async () => {
     await table('CREATE TABLE members (email text)')
     await prisma.$executeRawUnsafe(`ALTER TABLE "${schema}".members ADD CONSTRAINT members_email_key UNIQUE (email)`)
     const { id } = await finding('guessed_constraint', { tableName: 'members', columnName: 'email', constraintName: 'members_email_key', rule: 'unique_by_name' })
-    await announceFinding(projectId, id, 'Removing a rule needs a person.')
+    await announceWaitingRepairs()
     const { value } = buttonsOf(await posted(SLACK_CHANNEL, id)).backenly_approve
 
     expect((await pressInSlack('U0VIEWER', value)).privately).toEqual([expect.stringMatching(/Only someone who can change this project/)])
@@ -487,7 +557,7 @@ describe('a finding whose repair waits for a person', () => {
 
   it('runs nothing when its repair changed after the card was posted, and a dismissal is recorded as a person’s', async () => {
     const { id, details } = await finding('guessed_constraint', { tableName: 'members', columnName: 'email', constraintName: 'members_a_key', rule: 'unique_by_name' })
-    await announceFinding(projectId, id, '')
+    await announceWaitingRepairs()
     const { backenly_approve: approve, backenly_reject: dismiss } = buttonsOf(await posted(SLACK_CHANNEL, id))
     await prisma.healthFinding.update({ where: { id }, data: { details: { ...(details as object), constraintName: 'members_b_key' } } })
     expect(await pressInSlack('U0DEVELOPER', approve.value)).toMatchObject({ channel: [], privately: [expect.stringMatching(/^Nothing ran/)] })
@@ -584,6 +654,16 @@ describe('a project kept in another region', () => {
     const answer = await pressInSlack('U0ADMIN', press({ projectId: regional.id, approvalId: row.id, digest: shownDigest(row.id, row.tool, row) }))
     expect(answer).toMatchObject({ channel: [], privately: [expect.stringMatching(/^Nothing ran/)] })
     expect(await request(row.id)).toMatchObject({ status: 'pending' })
+
+    await announceWaitingRepairs()
+    const repair = await prisma.healthFinding.create({
+      data: { projectId: regional.id, type: 'slow_query_missing_index', severity: 'warning', status: 'pending_approval', details: { tableName: 'customers', columnName: 'email' } },
+    })
+    await announceWaitingRepairs()
+    const second = await posted(SLACK_CHANNEL, repair.id)
+    expect(JSON.stringify(second)).toContain('A repair is waiting for approval')
+    expect(JSON.stringify(second)).not.toMatch(/customers|email/)
+    expect('backenly_approve' in buttonsOf(second)).toBe(false)
   }, 60_000)
 })
 
@@ -596,14 +676,7 @@ describe('what is posted when something happens', () => {
     const about = `channels-${run}: daily digest`
     const at = async (ms: number, schedulers = 1) => {
       const from = mockSent.length
-      // The row is held while they look for what is due, so that none can claim it before the others have looked.
-      const runs = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT 1 FROM project_approval_channels WHERE "projectId" = ${projectId} FOR UPDATE`
-        const started = Array.from({ length: schedulers }, () => runDueDigests(new Date(now + ms)))
-        await new Promise((resolve) => setTimeout(resolve, 500))
-        return started
-      })
-      await Promise.all(runs)
+      await atOnce(schedulers, () => runDueDigests(new Date(now + ms)))
       return sentAfter(from, about).length
     }
     // One no channel took is tried again, an hour later.

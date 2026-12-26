@@ -4480,6 +4480,8 @@ model ProjectApprovalChannel {
   lastDigestSentAt         DateTime?
   // When a scheduler last claimed this project's digest, sent or not.
   digestTriedAt            DateTime?
+  // The ids of the waiting findings already posted here, or that waited before a channel was on. Null until the first look.
+  seenFindings             Json?
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
 

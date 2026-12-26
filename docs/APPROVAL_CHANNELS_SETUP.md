@@ -20,8 +20,11 @@ changes them.
 **Hand over to agent** answers with a prompt for your own coding agent, to look
 into the request before anyone decides it. It decides nothing.
 
-Backenly posts a card when an agent's call is held and when its repair loop
-holds a repair. The Review Queue is the full list of what is waiting.
+A card is posted as soon as an agent's call is held, and within a minute when a
+repair starts to wait. When many repairs start to wait at once, the first five
+get a card and one message counts the rest. What was already waiting when you
+turned a channel on is not posted. The Review Queue is the full list, and
+`/backenly pending` shows the latest of it.
 
 ### What is approved only in the console
 
@@ -34,6 +37,7 @@ cannot show it, the card has no approve button and says why:
   description a function is written from;
 - its result can hold a credential, which is shown once, to the person who
   approves it;
+- the repair was written by AI for that one finding;
 - the project's data is kept in another region. Its cards say only what kind of
   request waits, and its command answers carry only counts and links.
 
