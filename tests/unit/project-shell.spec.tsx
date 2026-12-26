@@ -380,6 +380,46 @@ describe('the assistant', () => {
     fireEvent.keyDown(within(panel).getByRole('textbox', { name: 'Ask the assistant' }), { key: 'Escape' })
     expect(useAssistantStore.getState().open).toBe(false)
   })
+
+  it('keeps the account menu above the open assistant panel instead of trapped inside ConsoleBar (#1112)', async () => {
+    act(() => useAssistantStore.setState({ projectId: 'p1', open: true }))
+    render(
+      <>
+        <TopBar />
+        <AssistantPanel />
+      </>,
+    )
+    await settle()
+
+    const assistant = screen.getByRole('complementary', { name: 'Assistant' })
+    expect(assistant).toHaveClass('z-40')
+
+    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    fireEvent.click(trigger)
+    const menu = screen.getByRole('menu')
+    const header = screen.getByRole('banner')
+
+    // Menu must portal outside <header> (ConsoleBar z-30) so it stacks above AssistantPanel (z-40).
+    expect(header.contains(menu)).toBe(false)
+    expect(menu.parentElement).toHaveClass('fixed', 'z-50')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    const settingsItem = within(menu).getByRole('menuitem', { name: 'Account settings' })
+    expect(settingsItem).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument()
+
+    // Clicking inside the portaled menu triggers the item and closes the menu (not dismissed prematurely by outside-click).
+    fireEvent.mouseDown(settingsItem)
+    fireEvent.click(settingsItem)
+    expect(push).toHaveBeenCalledWith('/app/settings')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    // Re-open and confirm clicking on the Assistant panel dismisses the portaled menu.
+    fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.mouseDown(assistant)
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
 })
 
 // ── The hooks ────────────────────────────────────────────────────────────────

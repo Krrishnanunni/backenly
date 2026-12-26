@@ -24,6 +24,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -592,7 +593,29 @@ export function AccountMenu() {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const ref = useDismiss(open, close)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const ref = useDismiss(open, close, panelRef)
+  const [place, setPlace] = useState<{ top: number; right: number } | null>(null)
+
+  const measure = useCallback(() => {
+    const trigger = ref.current
+    if (!trigger) return
+    const r = trigger.getBoundingClientRect()
+    setPlace({
+      top: r.bottom + 6,
+      right: Math.max(8, window.innerWidth - r.right),
+    })
+  }, [ref])
+
+  useIsomorphicLayoutEffect(() => {
+    if (open) measure()
+  }, [open, measure])
+
+  useEffect(() => {
+    if (!open) return
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [open, measure])
 
   return (
     <div className="relative" ref={ref}>
@@ -606,38 +629,49 @@ export function AccountMenu() {
       >
         <Avatar user={user} />
       </button>
-      <AnimatePresence>
-        {open && (
-          <MenuPanel align="right" width="w-[240px]">
-            {user && (
-              <div className="px-2.5 pb-2 pt-1.5">
-                <p className="truncate text-[13px] font-medium text-zinc-100">{user.name ?? displayNameOf(user)}</p>
-                <p className="truncate text-[12px] text-faint">{user.email}</p>
+      {/* Portaled above ConsoleBar's z-30 stacking context so it stays above AssistantPanel (z-40). */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && place && (
+              <div
+                ref={panelRef}
+                className="fixed z-50"
+                style={{ top: place.top, right: place.right }}
+              >
+                <MenuPanel align="right" width="w-[240px]" placement="below">
+                  {user && (
+                    <div className="px-2.5 pb-2 pt-1.5">
+                      <p className="truncate text-[13px] font-medium text-zinc-100">{user.name ?? displayNameOf(user)}</p>
+                      <p className="truncate text-[12px] text-faint">{user.email}</p>
+                    </div>
+                  )}
+                  {user && <MenuSeparator />}
+                  <MenuItem
+                    icon={Settings}
+                    onClick={() => {
+                      close()
+                      router.push('/app/settings')
+                    }}
+                  >
+                    Account settings
+                  </MenuItem>
+                  {/* Not red: logging out loses nothing, and red is kept for what does. */}
+                  <MenuItem
+                    icon={LogOut}
+                    onClick={() => {
+                      close()
+                      signOut().catch((error) => console.error('Sign-out failed:', error))
+                    }}
+                  >
+                    Log out
+                  </MenuItem>
+                </MenuPanel>
               </div>
             )}
-            {user && <MenuSeparator />}
-            <MenuItem
-              icon={Settings}
-              onClick={() => {
-                close()
-                router.push('/app/settings')
-              }}
-            >
-              Account settings
-            </MenuItem>
-            {/* Not red: logging out loses nothing, and red is kept for what does. */}
-            <MenuItem
-              icon={LogOut}
-              onClick={() => {
-                close()
-                signOut().catch((error) => console.error('Sign-out failed:', error))
-              }}
-            >
-              Log out
-            </MenuItem>
-          </MenuPanel>
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   )
 }
