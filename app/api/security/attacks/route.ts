@@ -5,10 +5,11 @@ import { withAuth } from '@/lib/auth/route-protection'
 import { prisma } from '@/lib/db'
 import { z } from 'zod'
 import { canAccessProject } from '@/lib/edition/guard'
+import { MAX_SAFE_PAGE, parsePositiveIntParam } from '@/lib/validation/pagination'
 
 const querySchema = z.object({
-  page: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 1)),
-  limit: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 50)),
+  page: z.string().optional().transform((val) => parsePositiveIntParam(val, 1, MAX_SAFE_PAGE)),
+  limit: z.string().optional().transform((val) => parsePositiveIntParam(val, 50, 100)),
   attackType: z.string().optional(),
   projectId: z.string().optional(),
   startDate: z.string().optional(),
@@ -31,28 +32,29 @@ export const GET = withAuth(async (request: NextRequest, { user }) => {
       endDate: searchParams.get('endDate') || undefined,
     })
 
-    // If projectId provided, verify ownership
-    if (params.projectId) {
-      if (!(await canAccessProject(user.userId, params.projectId))) {
-        return NextResponse.json(
-          { error: 'Invalid project access' },
-          { status: 403 }
-        )
-      }
+    // Blocked attacks belong to a project: always scope to one project the
+    // caller may access, never across every tenant on the deployment.
+    if (!params.projectId) {
+      return NextResponse.json(
+        { error: 'Say which project: add ?projectId= to list its blocked attacks.', code: 'PROJECT_ID_REQUIRED' },
+        { status: 400 }
+      )
+    }
+    if (!(await canAccessProject(user.userId, params.projectId))) {
+      return NextResponse.json(
+        { error: 'Invalid project access' },
+        { status: 403 }
+      )
     }
 
     const page = params.page || 1
     const limit = Math.min(params.limit || 50, 100)
     const skip = (page - 1) * limit
 
-    const where: any = {}
+    const where: any = { projectId: params.projectId }
 
     if (params.attackType) {
       where.attackType = params.attackType
-    }
-
-    if (params.projectId) {
-      where.projectId = params.projectId
     }
 
     if (params.startDate || params.endDate) {
